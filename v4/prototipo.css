@@ -957,3 +957,14 @@ body.is-offline .map-title span:not(.logo-leaf){color:#B23A2E;font-weight:800}
 .rv-g.on .ck{background:var(--g700);border-color:#fff}
 .rv-g.on .ck svg{opacity:1}
 .rv-g.on .ph{transform:scale(.86);border-radius:14px;box-shadow:0 0 0 3px var(--g700)}
+
+/* Captura: validar con foto o seguir explorando */
+.cap-next{display:flex;flex-direction:column;gap:10px;align-self:stretch;max-width:360px;width:100%;margin:0 auto}
+.cap-next .btn{width:100%}
+.cap-explore{background:transparent;color:#fff;border:2px solid rgba(255,255,255,.55);box-shadow:none}
+/* Ficha de un registro sin foto propia */
+.rf-nophoto{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:18px 14px;border:2px dashed var(--g300,#9CCBB0);border-radius:18px;background:var(--g50,#F1F8F3);color:var(--ink2)}
+.rf-nophoto>svg{width:34px;height:34px;color:var(--g700,#1F6B48)}
+.rf-nophoto b{color:var(--ink);font-size:16px}
+.rf-nophoto span{font-size:13px;line-height:1.45}
+.rf-nophoto .two{align-self:stretch;margin-top:8px}

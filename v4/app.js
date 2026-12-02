@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.30';
+const APP_VERSION = '1.0.31';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -1403,14 +1403,15 @@ function renderCaptura() {
       <div class="rings"><i></i><i></i><div class="card pop-in" style="width:170px;padding:8px;--rc:${rr.color}"><div class="ph" style="height:140px;background-image:url('${esc(sp.photoM)}')"></div><b style="display:block;padding:8px 4px 2px;color:var(--ink)">${esc(sp.common || sp.sci)}</b></div></div>
       <div class="pop-in" style="display:flex;flex-direction:column;gap:6px;align-items:center"><b style="font:600 34px var(--display);color:var(--g300)">Capturada</b>${rarBadge(sp)}<span class="sci" style="font-size:17px;color:var(--g100)">${esc(sp.sci)}</span></div>
       ${c.fact ? `<div class="fact pop-in"><b>¿Sabías que…?</b>${esc(c.fact)}</div>` : `<div style="font-size:14px;color:#BFCFC4;font-weight:700">Ya está en tu colección. Valídala con una foto.</div>`}
-      <button class="btn mint" data-step="validar">Validar con foto</button></div>`;
+      <div class="cap-next pop-in"><button class="btn mint" data-step="camara">${I.cam}Validar con foto</button><a class="btn cap-explore" href="#mapa">Continuar explorando</a></div>
+      <span style="font-size:13px;color:#BFCFC4;font-weight:700;max-width:300px">Si continúas sin foto, la captura queda guardada sin foto: después puedes tomarla o adjuntarla desde la galería al abrir el registro.</span></div>`;
   } else if (c.step === 'validar') {
     el.innerHTML = `${progress('validar')}<div class="flow" style="padding:28px 24px 24px;gap:18px">
       <div class="big-icon">${I.check}</div>
       <div style="display:flex;flex-direction:column;gap:10px"><span class="chip" style="align-self:flex-start">Capturada</span><h1 style="margin:0;font-size:28px;line-height:1.2">Ahora valídala a tu alrededor.</h1><p style="margin:0;font-size:16px;line-height:1.5;color:var(--ink2)">Agrega una fotografía para confirmar la observación.</p></div>
       ${mini('<span class="chip orange">Pendiente</span>')}
       <div class="note">La captura queda pendiente hasta que confirmes la planta con una foto real.</div>
-      <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px"><button class="btn" data-step="camara">${I.cam}Agregar fotografía</button><a class="btn ghost" href="#coleccion">Validar más tarde</a></div></div>`;
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px"><button class="btn" data-step="camara">${I.cam}Agregar fotografía</button><a class="btn ghost" href="#mapa">Continuar explorando</a></div></div>`;
   } else if (c.step === 'camara') {
     el.innerHTML = `<div class="camera"><div class="view" style="${c.preview ? `background-image:url('${c.preview}')` : ''}">
       <div class="minicard">${thumb(sp.photo, 'sm')}<div style="display:flex;flex-direction:column"><b style="font-size:14px">${esc(sp.common || sp.sci)}</b><span class="sci" style="font-size:13px;color:var(--ink2)">${esc(sp.sci)}</span></div></div>
@@ -1422,7 +1423,7 @@ function renderCaptura() {
   } else if (c.step === 'ia') {
     const body = c.analyzing ? `<div class="state"><div class="spinner"></div>${esc(c.stage || 'Analizando…')}<button class="btn ghost" data-step="camara" style="width:auto">Cancelar y volver a la foto</button></div>`
       : c.error ? `<div class="note" style="background:var(--orange50);color:var(--orange)">${esc(c.error)}</div>
-      <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px"><button class="btn" data-act="cap-retry">Reintentar análisis</button><button class="btn light" data-step="camara">Tomar otra foto</button><a class="btn ghost" href="#coleccion">Guardar como pendiente y salir</a></div>` : `
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px"><button class="btn" data-act="cap-retry">Reintentar análisis</button><button class="btn light" data-step="camara">Tomar otra foto</button><a class="btn ghost" href="#mapa">Guardar sin foto y continuar explorando</a></div>` : `
       <div class="note" style="display:flex;flex-direction:column;gap:8px"><b style="color:var(--ink2)">Se comparó</b>${(c.criteria || []).map((x) => `<div class="crit"><span class="${x.ok ? 'ok' : 'no'}">${x.ok ? I.check : I.x}</span><span>${esc(x.label)}</span><span class="d">${esc(x.d)}</span></div>`).join('')}</div>
       <b style="font-size:15px">Posibles coincidencias</b>
       ${c.usedAI ? '' : `<div class="note" style="background:var(--amber50);color:var(--amber)">Sin token de iNaturalist no hay reconocimiento visual. Confirma tú la especie; puedes activar la IA en Ajustes del mapa.</div>`}
@@ -1440,8 +1441,8 @@ function renderCaptura() {
       <div style="display:flex;flex-direction:column;gap:8px"><span class="chip ${r.cls}" style="align-self:flex-start">${r.tag}</span><h1 style="margin:0;font-size:27px;line-height:1.2">${r.title}</h1><p style="margin:0;font-size:16px;line-height:1.5;color:var(--ink2)">${r.body}</p></div>
       <div class="mini" style="border:2px solid var(--g300)">${thumb(c.preview)}<div class="info"><b style="font-size:16px">${esc(cap(chosen.preferred_common_name) || chosen.name)}</b><span class="sci" style="font-size:14px;color:var(--ink2)">${esc(chosen.name)}</span></div>${c.matches[c.pick].pct != null ? `<div style="display:flex;flex-direction:column;align-items:flex-end"><b style="font-size:18px;color:var(--g900)">${c.matches[c.pick].pct} %</b><span class="muted" style="font-size:11px">confianza</span></div>` : ''}</div>
       <div class="note" style="display:flex;flex-direction:column;gap:6px;font-size:14px"><div style="display:flex;justify-content:space-between"><span>Registros en ${S.radius} km</span><b>${nf(c.result.near)}</b></div><div style="display:flex;justify-content:space-between"><span>Recompensa</span><b style="color:var(--g900)">+${c.xp || 0} XP</b></div></div>
-      <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px"><a class="btn" href="#coleccion">Ver mi colección</a>
-      <div class="two"><a class="btn outline" style="font-size:14px" href="https://www.inaturalist.org/observations/upload" target="_blank" rel="noopener">Publicar en iNaturalist</a><a class="btn light" style="font-size:14px" href="#mapa">Volver al mapa</a></div></div></div>`;
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px"><a class="btn" href="#mapa">Continuar explorando</a>
+      <div class="two"><a class="btn outline" style="font-size:14px" href="https://www.inaturalist.org/observations/upload" target="_blank" rel="noopener">Publicar en iNaturalist</a><a class="btn light" style="font-size:14px" href="#coleccion">Mis observaciones</a></div></div></div>`;
   }
 }
 async function onCapturePhoto(file) {
@@ -1618,6 +1619,8 @@ function nuevoState() {
 const hasLoc = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
 // La ubicación de la observación es la de la foto principal (o la de otra foto si la principal no tiene).
 function syncNuevoLoc(n) {
+  // Un registro guardado sin fotos (p. ej. una captura sin validar) conserva su propia ubicación.
+  if (n.edit && !n.photos.length) return false;
   const p = hasLoc(n.photos[n.main]) ? n.photos[n.main] : n.photos.find(hasLoc);
   const lat = p ? p.lat : null, lng = p ? p.lng : null;
   const changed = lat !== n.lat || lng !== n.lng;
@@ -1632,7 +1635,7 @@ function localNow() {
 const fmtWhen = (v) => new Date(v).toLocaleString('es-CL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const nvTabs = (tab) => `<div class="nv-tabs" role="tablist"><button role="tab" class="${tab === 'nuevo' ? 'on' : ''}" aria-selected="${tab === 'nuevo'}" data-nvtab="nuevo">Nuevo Registro</button><button role="tab" class="${tab === 'mis' ? 'on' : ''}" aria-selected="${tab === 'mis'}" data-nvtab="mis">Mis Registros</button></div>`;
 // De dónde salió la ubicación de cada foto.
-const LOC_SRC = { foto: 'de la foto', gps: 'GPS', actual: 'GPS · la foto no traía', mapa: 'ajustada en el mapa' };
+const LOC_SRC = { registro: 'del registro', foto: 'de la foto', gps: 'GPS', actual: 'GPS · la foto no traía', mapa: 'ajustada en el mapa' };
 function nvLocTexts(n) {
   const p = n.photos[n.main];
   const t = `Ubicación${n.photos.length > 1 ? ` · foto ${n.main + 1}` : ''}${p?.src ? ` (${LOC_SRC[p.src]})` : ''}`;
@@ -1676,7 +1679,7 @@ function drawNuevo() {
       <div style="align-self:stretch;display:flex;flex-direction:column;gap:8px;margin-top:16px"><button class="btn" data-nvtab="mis">Ver mis registros</button><button class="btn light" data-act="nv-reset">Registrar otra</button></div></div>`;
     return;
   }
-  if (!n.photos.length) {
+  if (!n.photos.length && !n.edit) {
     el.innerHTML = `${head}<div class="flow">
       <div class="nv-empty">${I.cam}<b>Empieza con una foto</b><span>Fotografía una planta que no aparece en el mapa. Incluye flor, hoja o fruto si es posible.</span></div>
       <div class="two"><label class="btn" data-cam="nuevo">${I.cam}Tomar foto<input type="file" accept="image/*" capture="environment" class="sr" data-photo-input="nuevo" data-src="cam"></label><label class="btn light">${I.img}Galería<input type="file" accept="image/*" multiple class="sr" data-photo-input="nuevo" data-src="gal"></label></div>
@@ -2021,8 +2024,8 @@ function renderRecFicha(el, n, { head, main, later, ready, why }) {
   const [locT, locS] = nvLocTexts(n);
   const up = n.uploading;
   el.innerHTML = `${head}<div class="flow nv rf">
-    <div class="nv-hero" style="background-image:url('${main.preview}')"><button class="nv-gal ${main.savedGal ? 'done' : ''}" data-act="nv-gallery" title="${main.savedGal ? 'Foto guardada en la galería' : 'Guardar en galería'}" aria-label="${main.savedGal ? 'Foto guardada en la galería. Guardar de nuevo' : 'Guardar esta foto en la galería del teléfono'}">${main.savedGal ? I.check : I.dl}</button><button class="nv-edit nv-edit-del" data-nv-del="${n.main}" aria-label="Eliminar esta foto">${I.trash}</button><button class="nv-edit" data-act="nv-replace-photo" aria-label="Cambiar foto principal">${I.edit}</button></div>
-    <div class="nv-strip">${n.photos.map((p, i) => `<div class="nv-th"><button class="${i === n.main ? 'on' : ''}" data-nv-main="${i}" aria-label="Foto ${i + 1}" style="background-image:url('${p.preview}')"></button><button class="nv-del" data-nv-del="${i}" aria-label="Eliminar la foto ${i + 1}">${I.x}</button></div>`).join('')}${n.photos.length < 9 ? '<button class="nv-add" data-act="nv-add-photo"><b>+</b><span>Agregar fotos</span></button>' : ''}</div>
+    ${!main ? `<div class="rf-nophoto">${I.cam}<b>Registro sin foto</b><span>Toma una foto o adjúntala desde la galería para validar la observación.</span><div class="two"><label class="btn" data-cam="nuevo">${I.cam}Tomar foto<input type="file" accept="image/*" capture="environment" class="sr" data-photo-input="nuevo" data-src="cam"></label><label class="btn light">${I.img}Galería<input type="file" accept="image/*" multiple class="sr" data-photo-input="nuevo" data-src="gal"></label></div></div>` : `<div class="nv-hero" style="background-image:url('${main.preview}')"><button class="nv-gal ${main.savedGal ? 'done' : ''}" data-act="nv-gallery" title="${main.savedGal ? 'Foto guardada en la galería' : 'Guardar en galería'}" aria-label="${main.savedGal ? 'Foto guardada en la galería. Guardar de nuevo' : 'Guardar esta foto en la galería del teléfono'}">${main.savedGal ? I.check : I.dl}</button><button class="nv-edit nv-edit-del" data-nv-del="${n.main}" aria-label="Eliminar esta foto">${I.trash}</button><button class="nv-edit" data-act="nv-replace-photo" aria-label="Cambiar foto principal">${I.edit}</button></div>`}
+    ${main ? `<div class="nv-strip">${n.photos.map((p, i) => `<div class="nv-th"><button class="${i === n.main ? 'on' : ''}" data-nv-main="${i}" aria-label="Foto ${i + 1}" style="background-image:url('${p.preview}')"></button><button class="nv-del" data-nv-del="${i}" aria-label="Eliminar la foto ${i + 1}">${I.x}</button></div>`).join('')}${n.photos.length < 9 ? '<button class="nv-add" data-act="nv-add-photo"><b>+</b><span>Agregar fotos</span></button>' : ''}</div>` : ''}
     <div class="rf-name">
       <h1>${esc(t ? cap(t.preferred_common_name) || t.name : 'Sin identificar')}</h1>
       ${t ? `<div class="sci">${esc(t.name)}</div>` : ''}
@@ -2071,7 +2074,7 @@ async function rfInatUpload() {
   if (!nvReady(n)) { toast('Completa la ficha antes de subir.'); return; }
   const p = n.photos[n.main];
   let blob = null;
-  try { blob = p.file || (p.orig ? (n.orig.userPhoto ? await (await fetch(n.orig.userPhoto)).blob() : null) : await (await fetch(p.preview)).blob()); } catch { blob = null; }
+  try { blob = !p ? null : p.file || (p.orig ? (n.orig.userPhoto ? await (await fetch(n.orig.userPhoto)).blob() : null) : await (await fetch(p.preview)).blob()); } catch { blob = null; }
   nuevoSaveEdit(true);
   const o = S.collection.find((c) => c.uid === n.edit);
   if (!o) return;
@@ -2149,6 +2152,11 @@ function refreshNvMap(center) {
   if (!nvMap || !n) return;
   nvLayer.clearLayers();
   nvMe.setLatLng([S.pos.lat, S.pos.lng]).setIcon(avatarIcon());
+  if (!n.photos.length && n.lat != null) {
+    const m = L.marker([n.lat, n.lng], { draggable: true, autoPan: true, zIndexOffset: 1000, icon: L.divIcon({ className: '', html: '<div class="pin" style="--rc:#1F6B48"><div class="pm"></div></div>', iconSize: [40, 48], iconAnchor: [20, 48] }) });
+    m.on('dragend', () => { const ll = m.getLatLng(); setNvPhotoLoc(ll.lat, ll.lng, 'mapa'); });
+    nvLayer.addLayer(m);
+  }
   n.photos.forEach((p, i) => {
     if (!hasLoc(p)) return;
     if (i === n.main) {
@@ -2164,11 +2172,18 @@ function refreshNvMap(center) {
   });
   const p = n.photos[n.main];
   updateNvUtm();
-  if (center) nvMap.setView(hasLoc(p) ? [p.lat, p.lng] : [S.pos.lat, S.pos.lng], Math.max(nvMap.getZoom(), 16), { animate: false });
+  if (center) nvMap.setView(hasLoc(p) ? [p.lat, p.lng] : n.lat != null ? [n.lat, n.lng] : [S.pos.lat, S.pos.lng], Math.max(nvMap.getZoom(), 16), { animate: false });
 }
 function setNvPhotoLoc(lat, lng, src) {
   const n = S.nuevo, p = n?.photos[n.main];
-  if (!p) return;
+  if (!p) {
+    // Sin fotos se mueve la ubicación del propio registro.
+    if (!n?.edit || n.photos.length) return;
+    n.lat = lat; n.lng = lng; n.place = '';
+    sfx('pop'); nuevoPlace();
+    if (n.sel && n.mode !== 'later') nuevoClassify(); else { refreshNvMap(false); updateNvLoc(); }
+    return;
+  }
   Object.assign(p, { lat, lng, src });
   sfx('pop');
   nuevoLocChanged(false);
@@ -2329,8 +2344,9 @@ async function onNuevoPhoto(files, how, src) {
     const meta = src === 'cam' ? {} : await photoMeta(f);
     const p = { file: f, preview };
     if (hasLoc(meta)) { Object.assign(p, { lat: meta.lat, lng: meta.lng, src: 'foto' }); fromPhoto++; }
+    else if (n.edit && !n.photos.length && n.lat != null) Object.assign(p, { lat: n.lat, lng: n.lng, src: 'registro' });
     else { Object.assign(p, await hereP, { src: src === 'cam' ? 'gps' : 'actual' }); if (src !== 'cam') noGps++; }
-    if (meta.when && !n.photos.length && !items.length) n.when = meta.when;
+    if (meta.when && !n.edit && !n.photos.length && !items.length) n.when = meta.when;
     items.push(p);
   }
   if (S.nuevo !== n) return;
@@ -2367,7 +2383,7 @@ function openRecEdit(uid) {
   // Desde Mis Registros se vuelve a esa lista (la pantalla es la misma: #nuevo).
   const fromMis = route().name === 'nuevo' && S.nvTab === 'mis';
   if (fromMis && S.nuevo && !S.nuevo.edit && !S.nuevo.saved && S.nuevo.photos.length) toast('Registro descartado: no se guardó.');
-  S.nuevo = { edit: uid, orig: o, kind: o.kind, mapOpen: false, notesEdit: false, pl: o.planilla ? { ...o.planilla, auto: {} } : null, back: fromMis ? '#nuevo/mis' : location.hash || '#herbario', photos: [{ preview: o.userPhoto || o.photo || '', orig: true, ...loc }], main: 0,
+  S.nuevo = { edit: uid, orig: o, kind: o.kind, mapOpen: false, notesEdit: false, pl: o.planilla ? { ...o.planilla, auto: {} } : null, back: fromMis ? '#nuevo/mis' : location.hash || '#herbario', photos: o.userPhoto ? [{ preview: o.userPhoto, orig: true, ...loc }] : [], main: 0,
     mode: o.taxonId ? 'cat' : 'later', sel, result: null, q: '', catalog: [], notes: o.notes || '', place: o.place || '', uid: o.uid,
     when: o.when || `${o.date || today()}T12:00`, lat: o.lat ?? null, lng: o.lng ?? null };
   S.nvTab = 'nuevo';
@@ -2382,8 +2398,9 @@ function nuevoSaveEdit(stay) {
   const wasId = !!o.taxonId && o.status !== 'sin_identificar';
   // Con la misma foto se conservan las ubicaciones de las demás fotos del registro.
   const same = n.photos.length === 1 && mp.orig;
-  const upd = { ...o, userPhoto: mp.orig ? o.userPhoto : mp.preview, notes: n.notes, date: n.when.slice(0, 10), when: n.when, lat: n.lat, lng: n.lng, place: n.place || '' };
+  const upd = { ...o, userPhoto: !mp ? '' : mp.orig ? o.userPhoto : mp.preview, notes: n.notes, date: n.when.slice(0, 10), when: n.when, lat: n.lat, lng: n.lng, place: n.place || '' };
   if (n.pl) upd.planilla = plSave(n);
+  if (!mp) delete upd.ph;
   if (!same) Object.assign(upd, { photos: n.photos.length, photoLocs: n.photos.map((q) => (hasLoc(q) ? [q.lat, q.lng] : null)) });
   else if (o.photoLocs?.length) upd.photoLocs = o.photoLocs.map((q) => (q && o.lat != null && q[0] === o.lat && q[1] === o.lng ? [n.lat, n.lng] : q));
   if (later) {
@@ -2396,7 +2413,7 @@ function nuevoSaveEdit(stay) {
   }
   addToCollection(upd);
   if (!wasId && !later) addXP(STATUS_XP[upd.status] || 0, 'registro identificado');
-  if (stay) { n.orig = upd; n.photos = [{ ...mp, orig: true }]; n.main = 0; return; }
+  if (stay) { n.orig = upd; n.photos = mp ? [{ ...mp, orig: true }] : []; n.main = 0; return; }
   S.nuevo = null;
   location.hash = n.back;
   sfx('pop');

@@ -55,6 +55,8 @@ En los tres primeros niveles se ordena por **Más completados**, **Recientes** o
 ## Tus fotos en el mapa
 
 - El mapa principal marca con un círculo con la foto cada lugar donde tomaste fotos: capturas (borde ámbar) y nuevos registros (borde azul, uno por foto). Al tocarlo muestra la especie, la fecha y el lugar.
+- **Capturar** una especie del mapa ya no lleva a Mis Observaciones: después de «Capturada» aparecen **Validar con foto** (abre la cámara o la galería) y **Continuar explorando** (vuelve al mapa). Lo mismo al final de la validación y en «Continuar explorando» de cada paso.
+- Si continúas sin validar con foto, la captura se guarda **sin foto** (no se usa la de iNaturalist). Al abrir el registro (Mis Registros o Mi Herbario) aparece «Registro sin foto» con **Tomar foto** y **Galería**; la foto que agregues toma la ubicación de la captura si no trae la suya, y conserva la fecha del registro. Si quitas todas las fotos de un registro, queda sin foto y mantiene su ubicación.
 - **Mantener presionado** un punto del mapa (o clic derecho en el computador) lleva el avatar ahí y recarga las especies alrededor, manteniendo el zoom que tenías (el mapa solo se centra en el punto nuevo, y desde ahí puedes seguir acercándote). Si estabas con GPS real, pasa a ubicación de prueba; para volver: **Ajustes › GPS real**.
 
 ## Modo DEMO y publicidad
