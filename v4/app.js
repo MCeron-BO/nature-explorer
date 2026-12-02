@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.40';
+const APP_VERSION = '1.0.41';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -2734,8 +2734,9 @@ function pdlBody() {
     ${o.on ? `<div class="pdl-sec"><span class="ff-lbl">Datos en la foto</span><small class="muted">Las flechas cambian el orden del texto, de arriba hacia abajo.</small></div>
     <div class="pdl-list">${rows}</div>
     <div class="pdl-it pdl-map ${mapDis ? 'dis' : ''}"><label class="fc-check"><input type="checkbox" data-pdl-opt="map" ${o.map && !mapDis ? 'checked' : ''} ${mapDis ? 'disabled' : ''}><span><b>Mapa</b><small>${p.wait.map ? 'Cargando…' : mapDis ? 'Sin conexión o sin ubicación' : 'Abajo a la izquierda, con la ubicación marcada'}</small></span></label></div>` : '<p class="muted pdl-note">La foto se descarga tal como se tomó, sin marcas.</p>'}
+    ${p.count ? `<p class="pdl-ok">${I.check}<span>Foto descargada${p.count > 1 ? ` (${p.count} veces)` : ''}. Puedes cambiar los datos y descargar otra versión.</span></p>` : ''}
     ${p.low ? '<p class="pdl-low">Este registro solo tiene la foto en calidad reducida (640 px). Los registros nuevos guardan la foto original.</p>' : ''}
-    <div class="two"><button class="btn light" data-act="pdl-close">Cancelar</button><button class="btn" data-act="pdl-go">${I.dl}Descargar</button></div>`;
+    <div class="two"><button class="btn light" data-act="pdl-close">${p.count ? 'Cerrar' : 'Cancelar'}</button><button class="btn" data-act="pdl-go">${I.dl}Descargar</button></div>`;
 }
 async function pdlImage(blob) {
   if (window.createImageBitmap) {
@@ -2967,11 +2968,12 @@ async function pdlGo() {
       out = dataToBlob(data);
     } catch (e) { console.error(e); p.busy = false; toast('No se pudo preparar la foto con sello.'); pdlBody(); return; }
   }
-  closeModal();
-  pdlFree();
-  if (!(await saveToGallery(out, name).catch(() => false))) return;
-  toast(isIOS() ? 'Elige «Guardar imagen» para dejarla en Fotos' : 'Foto guardada en Descargas: la verás en la galería');
-  p.done?.();
+  // El panel queda abierto: se puede cambiar lo que se muestra y descargar otra versión las veces que se quiera.
+  p.busy = true;
+  const ok = await saveToGallery(out, name).catch(() => false);
+  p.busy = false;
+  if (ok) { p.count = (p.count || 0) + 1; p.done?.(); toast(isIOS() ? 'Elige «Guardar imagen» para dejarla en Fotos' : 'Foto guardada en Descargas: la verás en la galería'); }
+  if (S.pdl === p) pdlBody();
 }
 function pdlFree() { S.pdl?.img?.close?.(); S.pdl = null; }
 
