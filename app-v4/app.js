@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.42';
+const APP_VERSION = '1.0.43';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -2193,6 +2193,7 @@ function renderRecFicha(el, n, { head, main, later, ready, why }) {
       <div class="al-row" id="rf-al-row">${rfAliasHtml(n)}</div>
       ${t ? `<div class="muted rf-tax" id="rf-tax">${esc(rfTaxText(n))}</div>` : ''}
     </div>
+    ${rfIdentHtml(n, later)}
     <div class="nv-row ${n.lat == null ? 'need' : ''}">${I.pin}<span class="info"><b id="nv-loc-t">${esc(locT)}</b><span id="nv-loc-s">${esc(locS)}</span></span>${mapOn ? `<button class="chip-btn" data-act="nv-map-big" id="nv-map-big">${n.mapBig ? 'Reducir' : 'Cambiar'}</button><button class="chip-btn nv-map-tg" data-act="nv-map-toggle" aria-expanded="true">Ocultar</button>` : `<button class="chip-btn nv-map-tg" data-act="nv-map-toggle" aria-expanded="false">${I.pin}Mostrar mapa</button>`}</div>
     ${mapOn ? `<div id="nv-map-slot"></div><span class="nv-map-hint">Toca «Cambiar» para agrandar el mapa; toca el mapa o arrastra la foto para ajustar la ubicación.</span>` : ''}
     <div class="nv-row">${I.cal}<span class="info"><b>Fecha y hora</b><span>${esc(fmtWhen(n.when))}</span></span><button class="chip-btn" data-act="nv-edit-when">${n.editWhen ? 'Listo' : 'Editar'}</button></div>
@@ -2203,10 +2204,28 @@ function renderRecFicha(el, n, { head, main, later, ready, why }) {
     ${o?.inatObs ? `<span class="muted rf-up-note">Subido a iNaturalist el ${esc(recDate({ when: o.inatAt }))} · observación n.º ${esc(o.inatObs)}</span>` : ''}
     <div class="nv-savebar">${why ? `<span>${why}</span>` : ''}<button class="btn nv-save" data-act="nv-save" ${ready ? '' : 'disabled'}>${I.check}Guardar observación</button></div></div>`;
   mountNvMap();
+  if ($('#cat')) {
+    $('#cat').addEventListener('input', (e) => { n.q = e.target.value; clearTimeout(n.qt); n.qt = setTimeout(catalogSearch, 300); });
+    if (n.q) catalogSearch();
+  }
   $('#notas').addEventListener('input', (e) => { n.notes = e.target.value; });
   $('#nv-when')?.addEventListener('change', (e) => { if (e.target.value) n.when = e.target.value; });
   if (n.notesEdit) { const ta = $('#notas'); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
   rfTaxonomy(n);
+}
+// En la ficha de un registro guardado como «sin identificar»: buscador de especie y especies recientes.
+// La especie elegida queda en el registro al tocar «Guardar observación».
+function rfIdentHtml(n, later) {
+  if (n.orig?.taxonId && n.orig.status !== 'sin_identificar') return '';
+  const recent = (n.recent = recentTaxa()), isSel = (t) => n.sel && n.sel.taxon.id === t.id;
+  if (!later && n.sel && !n.spEdit) {
+    return `<div class="rf-ident"><span class="nv-chosen-k">Especie seleccionada</span><div class="nv-match on">${thumb(photoUrl(n.sel.taxon.default_photo, 'square'), 'sm')}<span class="info"><b>${esc(cap(n.sel.taxon.preferred_common_name) || n.sel.taxon.name)}</b><i class="sci">${esc(n.sel.taxon.name)}</i></span><button class="chip-btn" data-act="nv-sp-edit">Editar</button></div>
+      ${n.classifying ? '<div class="state" style="padding:6px"><div class="spinner"></div>Comparando con registros de GBIF e iNaturalist…</div>' : ''}
+      <button class="rf-link" data-act="rf-sp-undo">Dejar sin identificar</button></div>`;
+  }
+  return `<div class="rf-ident"><div class="rf-ident-h">${I.book}<span><b>Identificar especie</b><small>Busca la especie o elige una reciente; queda en el registro al tocar «Guardar observación».</small></span></div>
+    <div class="nv-matches"><div class="search">${I.search}<label for="cat" class="sr">Nombre científico, común o alias</label><input id="cat" type="search" placeholder="Nombre científico, común o alias" value="${esc(n.q)}" autocomplete="off"></div>${n.sel ? `<button class="rf-link nv-sp-keep" data-act="nv-sp-keep">Cancelar · mantener ${esc(cap(n.sel.taxon.preferred_common_name) || n.sel.taxon.name)}</button>` : ''}<div id="cat-res"></div></div>
+    ${recent.length ? `<div class="nv-recent"><span class="nv-recent-k">Registradas hace poco · toca para elegir</span><div class="nv-recent-row">${recent.map((t, i) => `<button class="${isSel(t) ? 'on' : ''}" data-nv-recent="${i}" aria-label="Elegir ${esc(cap(t.preferred_common_name) || t.name)}"><span class="ph" style="background-image:url('${esc(photoUrl(t.default_photo, 'square'))}')">${isSel(t) ? I.check : ''}</span><b>${esc(cap(t.preferred_common_name) || t.name)}</b><i class="sci">${esc(t.name)}</i></button>`).join('')}</div></div>` : ''}</div>`;
 }
 // Lista para guardar: con ubicación y, si tiene especie, ya validada.
 const nvReady = (n) => n.lat != null && (n.mode === 'later' || (!!n.sel && !!n.result && !n.classifying));
@@ -4228,9 +4247,9 @@ document.addEventListener('click', async (e) => {
   if (d.fcDel && S.nuevo?.fcE) { const E = S.nuevo.fcE, f = E.q.splice(+d.fcDel, 1)[0]; fcRedraw(S.nuevo); toast(`Pregunta «${f.l}» eliminada`); return; }
   if (d.fcoDel && S.nuevo?.fcE?.d) { S.nuevo.fcE.d.opts.splice(+d.fcoDel, 1); fcRedraw(S.nuevo); return; }
   if (d.nvDel != null) { nuevoDelPhoto(Number(d.nvDel)); return; }
-  if (d.nvRecent != null) { const n = S.nuevo, t = n.recent[Number(d.nvRecent)]; n.sel = { taxon: t, pct: null, note: 'Registrada hace poco' }; n.spEdit = false; n.q = ''; sfx('pop'); nuevoClassify(); return; }
+  if (d.nvRecent != null) { const n = S.nuevo, t = n.recent[Number(d.nvRecent)]; n.sel = { taxon: t, pct: null, note: 'Registrada hace poco' }; n.mode = 'cat'; n.spEdit = false; n.q = ''; sfx('pop'); nuevoClassify(); return; }
   if (d.nvMain) { const n = S.nuevo; n.main = Number(d.nvMain); if (syncNuevoLoc(n) && n.sel) nuevoClassify(); else renderNuevo(); return; }
-  if (d.cat) { const n = S.nuevo; n.sel = { taxon: n.catalog[Number(d.cat)], pct: null, note: 'Catálogo oficial' }; n.q = ''; n.spEdit = false; nuevoClassify(); return; }
+  if (d.cat) { const n = S.nuevo; n.sel = { taxon: n.catalog[Number(d.cat)], pct: null, note: 'Catálogo oficial' }; n.mode = 'cat'; n.q = ''; n.spEdit = false; nuevoClassify(); return; }
   if (d.alEdit || d.alDel) {
     const [ei, i] = (d.alEdit || d.alDel).split(':').map(Number);
     if (d.alDel) deleteAlias(ei, i); else openAliasModal(null, { ei, i }, $('#al-list') ? 'list' : 'ficha');
@@ -4352,6 +4371,7 @@ document.addEventListener('click', async (e) => {
     case 'nv-edit-when': S.nuevo.editWhen = !S.nuevo.editWhen; renderNuevo(); if (S.nuevo.editWhen) nvFocus('#nv-when'); break;
     case 'nv-sp-edit': S.nuevo.spEdit = true; S.nuevo.q = ''; renderNuevo(); nvFocus('#cat'); break;
     case 'nv-sp-keep': S.nuevo.spEdit = false; S.nuevo.q = ''; renderNuevo(); break;
+    case 'rf-sp-undo': Object.assign(S.nuevo, { mode: 'later', sel: null, result: null, spEdit: false, q: '', classifying: false }); renderNuevo(); break;
     case 'nv-add-photo': openPhotoSource('add'); break;
     case 'nv-replace-photo': openPhotoSource('replace'); break;
     case 'nv-save': nuevoSave(); break;

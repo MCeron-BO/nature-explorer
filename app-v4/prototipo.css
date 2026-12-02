@@ -1220,3 +1220,11 @@ body.is-offline .map-title span:not(.logo-leaf){color:#B23A2E;font-weight:800}
 .pdl-low{margin:0;font-size:12.5px;line-height:1.4;padding:8px 10px;border-radius:10px;background:#FFF6E0;color:#6B4E00}
 .pdl-ok{margin:0;display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.4;padding:8px 10px;border-radius:10px;background:var(--g50,#F3F9F5);color:var(--g900)}
 .pdl-ok svg{width:16px;height:16px;flex-shrink:0;margin-top:1px}
+/* Ficha de un registro sin identificar: elegir la especie. */
+.rf-ident{display:flex;flex-direction:column;gap:10px;padding:12px;border:1.5px solid var(--g300,#BFE0CB);border-radius:16px;background:var(--g50,#F3F9F5)}
+.rf-ident-h{display:flex;gap:10px;align-items:flex-start;color:var(--g900)}
+.rf-ident-h svg{width:20px;height:20px;flex-shrink:0;margin-top:2px}
+.rf-ident-h span{display:flex;flex-direction:column;gap:2px}
+.rf-ident-h small{font-size:12.5px;color:var(--ink2);line-height:1.35}
+.rf-ident .search{background:#fff}
+.rf-ident .rf-link{align-self:flex-start}
