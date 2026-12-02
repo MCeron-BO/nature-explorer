@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.37';
+const APP_VERSION = '1.0.38';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -258,7 +258,7 @@ async function phGc() {
   if (phBusy.size) { phGcSoon(); return; }
   if (!phLastOk) return; // lo guardado aún podría usar fotos que en memoria ya no están
   try {
-    const used = new Set(S.collection.map((o) => o.ph).filter(Boolean));
+    const used = new Set(S.collection.flatMap((o) => [o.ph, o.phHi]).filter(Boolean));
     const keys = await phTx('readonly', (st) => st.getAllKeys());
     const del = (keys || []).filter((k) => !used.has(k));
     if (del.length && !phBusy.size) await phTx('readwrite', (st) => { del.forEach((k) => st.delete(k)); });
@@ -1682,7 +1682,9 @@ async function confirmCapture() {
   c.confirming = false;
   if (S.capture !== c) return;
   const prevEntry = S.collection.find((o) => o.uid === c.uid);
-  addToCollection(Object.assign({}, prevEntry, { uid: c.uid, id: String(t.id), taxonId: t.id, sci: t.name, common: cap(t.preferred_common_name), photo: photoUrl(t.default_photo, 'square') || c.sp.photo, userPhoto: c.preview, status: c.result.status, conf: c.matches[c.pick].pct, date: today(), lat: S.pos.lat, lng: S.pos.lng, kind: 'captura', pendingSync: !!c.result.offline, sim: !!c.simShot }));
+  const entry = Object.assign({}, prevEntry, { uid: c.uid, id: String(t.id), taxonId: t.id, sci: t.name, common: cap(t.preferred_common_name), photo: photoUrl(t.default_photo, 'square') || c.sp.photo, userPhoto: c.preview, status: c.result.status, conf: c.matches[c.pick].pct, date: today(), when: localNow(), lat: S.pos.lat, lng: S.pos.lng, kind: 'captura', pendingSync: !!c.result.offline, sim: !!c.simShot });
+  phKeepHi(entry, c.simShot ? null : c.file);
+  addToCollection(entry);
   c.xp = STATUS_XP[c.result.status] || 0;
   c.step = 'resultado'; renderCaptura();
   sfx(c.result.status === 'validada' ? 'badge' : 'levelup');
@@ -2229,7 +2231,7 @@ async function rfInatUpload() {
   if (!nvReady(n)) { toast('Completa la ficha antes de subir.'); return; }
   const p = n.photos[n.main];
   let blob = null;
-  try { blob = !p ? null : p.file || (p.orig ? (n.orig.userPhoto ? await (await fetch(n.orig.userPhoto)).blob() : null) : await (await fetch(p.preview)).blob()); } catch { blob = null; }
+  try { blob = !p ? null : p.file || (p.orig ? (await phHiBlob(n.orig.phHi)) || (n.orig.userPhoto ? await (await fetch(n.orig.userPhoto)).blob() : null) : await (await fetch(p.preview)).blob()); } catch { blob = null; }
   nuevoSaveEdit(true);
   const o = S.collection.find((c) => c.uid === n.edit);
   if (!o) return;
@@ -2555,7 +2557,7 @@ function nuevoSaveEdit(stay) {
   const same = n.photos.length === 1 && mp.orig;
   const upd = { ...o, userPhoto: !mp ? '' : mp.orig ? o.userPhoto : mp.preview, notes: n.notes, date: n.when.slice(0, 10), when: n.when, lat: n.lat, lng: n.lng, place: n.place || '' };
   if (n.fc) upd.form = fcCopy(n.fc);
-  if (!mp) delete upd.ph;
+  if (!mp) { delete upd.ph; delete upd.phHi; } else if (!mp.orig) phKeepHi(upd, mp.file);
   if (!same) Object.assign(upd, { photos: n.photos.length, photoLocs: n.photos.map((q) => (hasLoc(q) ? [q.lat, q.lng] : null)) });
   else if (o.photoLocs?.length) upd.photoLocs = o.photoLocs.map((q) => (q && o.lat != null && q[0] === o.lat && q[1] === o.lng ? [n.lat, n.lng] : q));
   if (later) {
@@ -2579,10 +2581,12 @@ function nuevoSave() {
   const n = S.nuevo, later = n.mode === 'later' || !n.sel || !n.result;
   const base = { uid: n.uid, userPhoto: n.photos[n.main].preview, photos: n.photos.length, photoLocs: n.photos.map((p) => (hasLoc(p) ? [p.lat, p.lng] : null)), notes: n.notes, date: n.when.slice(0, 10), when: n.when, lat: n.lat, lng: n.lng, place: n.place || '', kind: 'nuevo', form: n.fc ? fcCopy(n.fc) : undefined };
   if (later) {
+    phKeepHi(base, n.photos[n.main].file);
     addToCollection(Object.assign(base, { id: '', taxonId: null, sci: '', common: '', photo: '', status: 'sin_identificar' }));
     n.result = null;
   } else {
     const t = n.sel.taxon;
+    phKeepHi(base, n.photos[n.main].file);
     addToCollection(Object.assign(base, { id: String(t.id), taxonId: t.id, sci: t.name, common: cap(t.preferred_common_name), photo: photoUrl(t.default_photo, 'square'), status: n.result.status, conf: n.sel.pct, idBy: 'catalogo', pendingSync: !!n.result.offline }));
   }
   n.saved = true; renderNuevo();
@@ -2611,18 +2615,195 @@ async function saveToGallery(src, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   return true;
 }
-const photoName = (label, when, i) => `nature-explorer-${fold(label || 'registro').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${String(when || today()).slice(0, 10)}${i ? `-${i}` : ''}.jpg`;
 async function nuevoGallery() {
   const n = S.nuevo, p = n?.photos[n.main];
   if (!p) return;
-  const label = n.mode !== 'later' && n.sel ? n.sel.taxon.name : 'registro';
-  // Se guarda la foto original (resolución completa); si no está, la versión reducida.
-  const ok = await saveToGallery(p.file || p.preview, photoName(label, n.when, n.photos.length > 1 ? n.main + 1 : 0)).catch(() => false);
-  if (!ok) return;
-  p.savedGal = true;
-  const b = $('.nv-gal');
-  if (b) { b.classList.add('done'); b.innerHTML = I.check; b.title = 'Foto guardada en la galería'; b.setAttribute('aria-label', 'Foto guardada en la galería. Guardar de nuevo'); }
+  // Se descarga la foto original (resolución completa); si no está, la versión reducida.
+  let blob = p.file || (p.orig ? await phHiBlob(n.orig?.phHi) : null), low = false;
+  if (!blob) { low = true; try { blob = await (await fetch(p.orig && n.orig?.userPhoto ? n.orig.userPhoto : p.preview)).blob(); } catch { blob = null; } }
+  const t = n.mode !== 'later' && n.sel ? n.sel.taxon : null, at = hasLoc(p) ? p : n;
+  openPhotoDl({ blob, low, when: n.when, common: t ? cap(t.preferred_common_name) : '', sci: t?.name || '', lat: at.lat, lng: at.lng, place: n.place, done: () => {
+    p.savedGal = true;
+    document.querySelectorAll('.nv-gal, .nv-th-gal').forEach((b) => { b.classList.add('done'); b.innerHTML = I.check; b.title = 'Foto guardada en la galería'; b.setAttribute('aria-label', 'Foto guardada en la galería. Guardar de nuevo'); });
+  } });
+}
+
+/* ---------- foto original y descarga con sello ---------- */
+// Además de la copia reducida (`ph`, 640 px) cada registro guarda la foto original tal como salió de la cámara (`phHi`).
+// Se usa para descargar en calidad completa y para subir a iNaturalist.
+function phKeepHi(rec, blob) {
+  if (!(blob instanceof Blob)) { delete rec.phHi; return; }
+  const key = `h${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  rec.phHi = key;
+  phTx('readwrite', (st) => st.put(blob, key)).then(phAskPersist).catch(() => {
+    // Sin espacio o sin IndexedDB: queda solo la copia reducida.
+    const o = S.collection.find((c) => c.uid === rec.uid);
+    if (o?.phHi === key) { delete o.phHi; writeCollection(); }
+    delete rec.phHi;
+  });
+}
+async function phHiBlob(key) {
+  if (!key) return null;
+  try { const b = await phTx('readonly', (st) => st.get(key)); return b instanceof Blob ? b : null; } catch { return null; }
+}
+
+// Nombre del archivo: solo la fecha y la hora del registro (AAAA-MM-DD_HH-MM.jpg).
+const photoName = (when) => {
+  const w = String(when || localNow());
+  return `${w.slice(0, 10)}${w.length > 10 ? `_${w.slice(11, 16).replace(':', '-')}` : ''}.jpg`;
+};
+
+const PDL_DEF = { on: true, date: true, sp: true, gps: true, place: false };
+const pdlOpts = () => Object.assign({}, PDL_DEF, settings.stamp || {});
+const PDL_OPTS = [['date', 'Fecha y hora'], ['sp', 'Especie'], ['gps', 'Coordenadas'], ['place', 'Lugar']];
+
+// d = { blob, low, when, common, sci, lat, lng, place, done }
+async function openPhotoDl(d) {
+  if (!d.blob) { toast('Esta foto no está disponible.'); return; }
+  S.pdl = { ...d, img: null };
+  openModal(`<div class="top"><h2>Descargar foto</h2><button class="x" data-act="pdl-close" aria-label="Cerrar">${I.x}</button></div>
+    <div class="pdl-pv"><canvas id="pdl-cv" aria-label="Vista previa de la foto"></canvas></div>
+    <div id="pdl-body"></div>`);
+  pdlBody();
+  try {
+    S.pdl.img = await pdlImage(d.blob);
+  } catch { closeModal(); S.pdl = null; toast('No se pudo abrir la foto.'); return; }
+  pdlPreview();
+}
+function pdlBody() {
+  const b = $('#pdl-body'), p = S.pdl;
+  if (!b || !p) return;
+  const o = pdlOpts();
+  b.innerHTML = `<div class="seg pdl-mode" role="group" aria-label="Tipo de descarga"><button class="${o.on ? '' : 'on'}" data-pdl-mode="0" aria-pressed="${!o.on}">Original</button><button class="${o.on ? 'on' : ''}" data-pdl-mode="1" aria-pressed="${o.on}">Con sello</button></div>
+    ${o.on ? `<div class="pdl-opts">${PDL_OPTS.map(([k, l]) => {
+      const dis = (k === 'sp' && !p.sci) || (k === 'gps' && p.lat == null) || (k === 'place' && !p.place);
+      return `<label class="fc-check ${dis ? 'dis' : ''}"><input type="checkbox" data-pdl-opt="${k}" ${o[k] && !dis ? 'checked' : ''} ${dis ? 'disabled' : ''}>${l}</label>`;
+    }).join('')}</div>` : '<p class="muted pdl-note">La foto se descarga tal como se tomó, sin marcas.</p>'}
+    ${p.low ? '<p class="pdl-low">Este registro solo tiene la foto en calidad reducida (640 px). Los registros nuevos guardan la foto original.</p>' : ''}
+    <div class="two"><button class="btn light" data-act="pdl-close">Cancelar</button><button class="btn" data-act="pdl-go">${I.dl}Descargar</button></div>`;
+}
+async function pdlImage(blob) {
+  if (window.createImageBitmap) {
+    try { return await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch { /* se intenta con <img> */ }
+  }
+  const url = URL.createObjectURL(blob);
+  try { return await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; }); }
+  finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+// Líneas del sello según las opciones marcadas.
+function pdlLines(p, o) {
+  const L = [];
+  if (o.sp && p.sci) L.push(p.common ? [{ t: `${p.common}  ·  `, b: true }, { t: p.sci, i: true }] : [{ t: p.sci, i: true, b: true }]);
+  if (o.date && p.when) {
+    const w = String(p.when), dt = new Date(w.length > 10 ? w : `${w}T12:00`);
+    const s = dt.toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }) + (w.length > 10 ? `  ·  ${w.slice(11, 16)}` : '');
+    L.push([{ t: s }]);
+  }
+  const g = [];
+  if (o.gps && p.lat != null) g.push(`${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`);
+  if (o.place && p.place) g.push(p.place);
+  if (g.length) L.push([{ t: g.join('  ·  ') }]);
+  return L;
+}
+// Dibuja la foto y el sello (franja inferior oscura con texto blanco) en un canvas de ancho w.
+function pdlDraw(cv, w) {
+  const p = S.pdl, img = p.img, o = pdlOpts();
+  const iw = img.width, ih = img.height, k = w / iw, h = Math.round(ih * k);
+  cv.width = Math.round(w); cv.height = h;
+  const x = cv.getContext('2d');
+  x.drawImage(img, 0, 0, cv.width, h);
+  if (!o.on) return;
+  const L = pdlLines(p, o);
+  if (!L.length) return;
+  const fs = Math.max(10, Math.min(cv.width, h) * 0.04), lh = fs * 1.38, pad = fs * 0.95;
+  const bandH = pad * 2 + lh * L.length + fs * 1.2;
+  const gr = x.createLinearGradient(0, h - bandH, 0, h);
+  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.35, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,.72)');
+  x.fillStyle = gr; x.fillRect(0, h - bandH, cv.width, bandH);
+  x.fillStyle = '#fff'; x.textBaseline = 'alphabetic';
+  x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = fs * 0.25;
+  const fam = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', maxW = cv.width - pad * 2;
+  L.forEach((segs, li) => {
+    const big = li === 0 && o.sp && p.sci, size = big ? fs * 1.12 : fs * 0.92;
+    let cx = pad, y = h - pad - lh * (L.length - 1 - li) - fs * 0.2;
+    for (const s of segs) {
+      x.font = `${s.i ? 'italic ' : ''}${s.b || big ? 700 : 500} ${size}px ${fam}`;
+      let t = s.t;
+      while (t.length > 1 && cx + x.measureText(t).width > pad + maxW) t = `${t.slice(0, -2)}…`;
+      x.fillText(t, cx, y);
+      cx += x.measureText(t).width;
+      if (cx >= pad + maxW) break;
+    }
+  });
+  x.shadowBlur = 0;
+}
+function pdlPreview() {
+  const cv = $('#pdl-cv'), p = S.pdl;
+  if (!cv || !p?.img) return;
+  const w = Math.min(p.img.width, (cv.parentElement.clientWidth || 320) * Math.min(2, window.devicePixelRatio || 1));
+  pdlDraw(cv, w);
+}
+function pdlSet(k, v) {
+  settings.stamp = Object.assign(pdlOpts(), { [k]: v });
+  saveSettings();
+  if (k === 'on') pdlBody();
+  pdlPreview();
+}
+// Fecha y GPS dentro del archivo (EXIF) para que la galería ordene y ubique la foto con sello.
+let piexifP = null;
+function loadPiexif() {
+  if (window.piexif) return Promise.resolve(window.piexif);
+  piexifP ||= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/piexifjs/1.0.6/piexif.min.js';
+    s.onload = () => (window.piexif ? res(window.piexif) : rej(new Error('piexif')));
+    s.onerror = () => { piexifP = null; rej(new Error('piexif')); };
+    document.head.appendChild(s);
+  });
+  return piexifP;
+}
+async function pdlExif(dataUrl, p) {
+  try {
+    const px = await loadPiexif();
+    const w = String(p.when || ''), ex = {}, gps = {};
+    if (w) ex[px.ExifIFD.DateTimeOriginal] = `${w.slice(0, 10).replace(/-/g, ':')} ${w.length > 10 ? w.slice(11, 16) : '12:00'}:00`;
+    if (p.lat != null) {
+      const dms = (v) => { v = Math.abs(v); const d = Math.floor(v), m = Math.floor((v - d) * 60), s = Math.round(((v - d) * 60 - m) * 60 * 100); return [[d, 1], [m, 1], [s, 100]]; };
+      Object.assign(gps, { [px.GPSIFD.GPSLatitudeRef]: p.lat < 0 ? 'S' : 'N', [px.GPSIFD.GPSLatitude]: dms(p.lat), [px.GPSIFD.GPSLongitudeRef]: p.lng < 0 ? 'W' : 'E', [px.GPSIFD.GPSLongitude]: dms(p.lng) });
+    }
+    return px.insert(px.dump({ '0th': { [px.ImageIFD.Software]: 'Nature Explorer' }, Exif: ex, GPS: gps }), dataUrl);
+  } catch { return dataUrl; } // sin conexión la primera vez: se descarga sin EXIF
+}
+async function pdlGo() {
+  const p = S.pdl;
+  if (!p?.img || p.busy) return;
+  const o = pdlOpts(), name = photoName(p.when);
+  let out = p.blob;
+  if (o.on && pdlLines(p, o).length) {
+    p.busy = true;
+    const b = $('[data-act="pdl-go"]'); if (b) { b.disabled = true; b.textContent = 'Preparando…'; }
+    try {
+      const cv = document.createElement('canvas');
+      pdlDraw(cv, p.img.width);
+      const data = await pdlExif(cv.toDataURL('image/jpeg', 0.92), p);
+      cv.width = cv.height = 0;
+      out = dataToBlob(data);
+    } catch (e) { console.error(e); p.busy = false; toast('No se pudo preparar la foto con sello.'); pdlBody(); return; }
+  }
+  closeModal();
+  pdlFree();
+  if (!(await saveToGallery(out, name).catch(() => false))) return;
   toast(isIOS() ? 'Elige «Guardar imagen» para dejarla en Fotos' : 'Foto guardada en Descargas: la verás en la galería');
+  p.done?.();
+}
+function pdlFree() { S.pdl?.img?.close?.(); S.pdl = null; }
+
+// Descargar la foto de un registro guardado.
+async function recPhotoDl(o) {
+  const hi = await phHiBlob(o.phHi);
+  let blob = hi;
+  if (!blob && o.userPhoto) try { blob = await (await fetch(o.userPhoto)).blob(); } catch { blob = null; }
+  openPhotoDl({ blob, low: !hi, when: o.when || o.date, common: o.taxonId ? o.common : '', sci: o.taxonId ? o.sci : '', lat: o.lat, lng: o.lng, place: o.place });
 }
 
 /* ---------- mis registros ---------- */
@@ -3812,13 +3993,14 @@ document.addEventListener('click', async (e) => {
     if (!S.misSel.size) S.selMode = false; // como en la galería de Android: sin seleccionadas termina la selección
     refreshMis(); return;
   }
+  if (d.pdlMode) { pdlSet('on', d.pdlMode === '1'); return; }
   if (d.mrAct) {
     const [a, uid] = d.mrAct.split(/:(.*)/s), o = S.collection.find((c) => c.uid === uid);
     if (!o) return;
     if (a === 'cat') openRecCatalog(uid);
     if (a === 'ia') { closeModal(); aiTried.delete(uid); autoIdentify(o); }
     if (a === 'del') confirmRecDelete([uid]);
-    if (a === 'gal') { closeModal(); if (await saveToGallery(o.userPhoto, photoName(o.taxonId ? o.sci : 'registro', o.when || o.date)).catch(() => false)) toast(isIOS() ? 'Elige «Guardar imagen» para dejarla en Fotos' : 'Foto guardada en Descargas'); }
+    if (a === 'gal') { closeModal(); recPhotoDl(o); }
     if (a === 'map') { closeModal(); location.hash = '#mapa'; setTimeout(() => { map.flyTo([o.lat, o.lng], 17, { duration: 0.8 }); setTimeout(() => photoPins.get(uid)?.openPopup(), 900); }, 250); }
     return;
   }
@@ -3928,6 +4110,8 @@ document.addEventListener('click', async (e) => {
     case 'ficha-pdf': fichaPdf(); break;
     case 'cap-confirm': confirmCapture(); break;
     case 'nv-gallery': nuevoGallery(); break;
+    case 'pdl-close': closeModal(); pdlFree(); break;
+    case 'pdl-go': pdlGo(); break;
     case 'av-crop-ok': saveAvatarCrop(); break;
     case 'av-crop-cancel': avCropClose(); openProfile(); break;
     case 'av-photo-del': deleteAvatarPhoto(); break;
@@ -3993,6 +4177,7 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (e.target.dataset?.ffdate && S.ffDraft) { S.ffDraft[e.target.dataset.ffdate] = e.target.value || ''; const x = S.ffDraft; if (x.from && x.to && x.from > x.to) [x.from, x.to] = [x.to, x.from]; ffRefreshPanel(); return; }
+  if (e.target.dataset?.pdlOpt) { pdlSet(e.target.dataset.pdlOpt, e.target.checked); return; }
   if (e.target.dataset?.mrCk) { const u = e.target.dataset.mrCk; (S.misSel ||= new Set()); e.target.checked ? S.misSel.add(u) : S.misSel.delete(u); refreshMis(); return; }
   const f = e.target.files?.[0];
   if (!f) return;
