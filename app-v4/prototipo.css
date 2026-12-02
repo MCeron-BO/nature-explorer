@@ -1207,7 +1207,7 @@ body.is-offline .map-title span:not(.logo-leaf){color:#B23A2E;font-weight:800}
 .pdl-it .fc-check{min-width:0}
 .pdl-it .fc-check span{display:flex;flex-direction:column;min-width:0}
 .pdl-it .fc-check b{font-size:14px}
-.pdl-it .fc-check small{font-size:11.5px;font-weight:500;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdl-it .fc-check small{font-size:11.5px;font-weight:500;color:var(--ink2);line-height:1.35;overflow-wrap:anywhere}
 .pdl-it.dis .fc-check{opacity:.5}
 .pdl-mv{display:flex;gap:4px}
 .pdl-mv button{width:32px;height:32px;border:none;border-radius:999px;background:var(--g50,#F3F9F5);color:var(--g900);display:grid;place-items:center;cursor:pointer}
