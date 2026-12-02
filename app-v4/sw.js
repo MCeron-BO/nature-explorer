@@ -4,7 +4,7 @@
    - Teselas del mapa y fotos: primero lo guardado (las descarga «Guardar zona» o se guardan al verlas). */
 'use strict';
 // Cambiar VERSION al publicar cambios en la app para que los teléfonos descarguen la versión nueva.
-const VERSION = 'v4-offline-50';
+const VERSION = 'v4-offline-51';
 const SHELL = `nx4-shell-${VERSION}`;
 const API = 'nx4-api';
 const TILES = 'nx4-tiles';
@@ -17,7 +17,8 @@ const SHELL_FILES = [
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'
+  'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/piexifjs/1.0.6/piexif.min.js'
 ];
 
 self.addEventListener('install', (e) => {
