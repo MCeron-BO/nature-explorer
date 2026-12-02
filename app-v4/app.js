@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.41';
+const APP_VERSION = '1.0.42';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -1887,7 +1887,7 @@ function drawNuevo() {
   if (n.edit) { renderRecFicha(el, n, { head, main, later, ready, why }); return; }
   const mapOn = !!n.mapEdit || settings.nvMapHide === false;
   el.innerHTML = `${head}<div class="flow nv nv-new">
-    <div class="nv-strip">${n.photos.map((p, i) => `<div class="nv-th"><button class="${i === n.main ? 'on' : ''}" data-nv-main="${i}" aria-label="Foto ${i + 1}${i === n.main ? ' (principal)' : ''}" style="background-image:url('${p.preview}')"></button><button class="nv-del" data-nv-del="${i}" aria-label="Eliminar la foto ${i + 1}">${I.x}</button>${i === n.main ? `<button class="nv-th-gal ${p.savedGal ? 'done' : ''}" data-act="nv-gallery" title="${p.savedGal ? 'Foto guardada en la galería' : 'Guardar en galería'}" aria-label="${p.savedGal ? 'Foto guardada en la galería. Guardar de nuevo' : 'Guardar esta foto en la galería del teléfono'}">${p.savedGal ? I.check : I.dl}</button>` : ''}</div>`).join('')}${n.photos.length < 9 ? '<button class="nv-add" data-act="nv-add-photo"><b>+</b><span>Agregar fotos</span></button>' : ''}</div>
+    <div class="nv-strip">${n.photos.map((p, i) => `<div class="nv-th"><button class="${i === n.main ? 'on' : ''}" data-nv-main="${i}" aria-label="Foto ${i + 1}${i === n.main ? ' (principal)' : ''}" style="background-image:url('${p.preview}')"></button><button class="nv-del" data-nv-del="${i}" aria-label="Eliminar la foto ${i + 1}">${I.x}</button>${i === n.main ? `<button class="nv-th-gal" data-act="nv-gallery" title="Descargar foto" aria-label="Descargar esta foto">${I.dl}</button>` : ''}</div>`).join('')}${n.photos.length < 9 ? '<button class="nv-add" data-act="nv-add-photo"><b>+</b><span>Agregar fotos</span></button>' : ''}</div>
     <div class="nv-modes"><button class="${!later ? 'on' : ''}" data-act="nv-mode-cat">${I.book}Identificar especie</button><button class="${later ? 'on' : ''}" data-act="nv-mode-later">${I.ai}Identificar después</button></div>
     ${ident}
     ${!later && n.classifying ? '<div class="state" style="padding:8px"><div class="spinner"></div>Comparando con registros de GBIF e iNaturalist…</div>' : ''}
@@ -2185,7 +2185,7 @@ function renderRecFicha(el, n, { head, main, later, ready, why }) {
   const [locT, locS] = nvLocTexts(n);
   const up = n.uploading;
   el.innerHTML = `${head}<div class="flow nv rf">
-    ${!main ? `<div class="rf-nophoto">${I.cam}<b>Registro sin foto</b><span>Toma una foto o adjúntala desde la galería para validar la observación.</span><div class="two"><label class="btn" data-cam="nuevo">${I.cam}Tomar foto<input type="file" accept="image/*" capture="environment" class="sr" data-photo-input="nuevo" data-src="cam"></label><label class="btn light">${I.img}Galería<input type="file" accept="image/*" multiple class="sr" data-photo-input="nuevo" data-src="gal"></label></div></div>` : `<div class="nv-hero" style="background-image:url('${main.preview}')"><button class="nv-gal ${main.savedGal ? 'done' : ''}" data-act="nv-gallery" title="${main.savedGal ? 'Foto guardada en la galería' : 'Guardar en galería'}" aria-label="${main.savedGal ? 'Foto guardada en la galería. Guardar de nuevo' : 'Guardar esta foto en la galería del teléfono'}">${main.savedGal ? I.check : I.dl}</button><button class="nv-edit nv-edit-del" data-nv-del="${n.main}" aria-label="Eliminar esta foto">${I.trash}</button><button class="nv-edit" data-act="nv-replace-photo" aria-label="Cambiar foto principal">${I.edit}</button></div>`}
+    ${!main ? `<div class="rf-nophoto">${I.cam}<b>Registro sin foto</b><span>Toma una foto o adjúntala desde la galería para validar la observación.</span><div class="two"><label class="btn" data-cam="nuevo">${I.cam}Tomar foto<input type="file" accept="image/*" capture="environment" class="sr" data-photo-input="nuevo" data-src="cam"></label><label class="btn light">${I.img}Galería<input type="file" accept="image/*" multiple class="sr" data-photo-input="nuevo" data-src="gal"></label></div></div>` : `<div class="nv-hero" style="background-image:url('${main.preview}')"><button class="nv-gal" data-act="nv-gallery" title="Descargar foto" aria-label="Descargar esta foto">${I.dl}</button><button class="nv-edit nv-edit-del" data-nv-del="${n.main}" aria-label="Eliminar esta foto">${I.trash}</button><button class="nv-edit" data-act="nv-replace-photo" aria-label="Cambiar foto principal">${I.edit}</button></div>`}
     ${main ? `<div class="nv-strip">${n.photos.map((p, i) => `<div class="nv-th"><button class="${i === n.main ? 'on' : ''}" data-nv-main="${i}" aria-label="Foto ${i + 1}" style="background-image:url('${p.preview}')"></button><button class="nv-del" data-nv-del="${i}" aria-label="Eliminar la foto ${i + 1}">${I.x}</button></div>`).join('')}${n.photos.length < 9 ? '<button class="nv-add" data-act="nv-add-photo"><b>+</b><span>Agregar fotos</span></button>' : ''}</div>` : ''}
     <div class="rf-name">
       <h1>${esc(t ? cap(t.preferred_common_name) || t.name : 'Sin identificar')}</h1>
@@ -2521,7 +2521,7 @@ async function onNuevoPhoto(files, how, src) {
   else { n.photos.push(...items); n.main = n.photos.length - items.length; }
   if (noGps) toast(items.length === 1 ? 'La foto no trae ubicación: se usó tu ubicación actual. Ajústala en el mapa si hace falta.' : `${noGps} foto${noGps === 1 ? '' : 's'} sin ubicación: se usó tu ubicación actual.`);
   else if (fromPhoto) toast(fromPhoto === 1 ? 'Ubicación tomada de la foto' : 'Ubicaciones tomadas de las fotos');
-  else if (src === 'cam') toast('Foto agregada. Toca «Guardar en galería» si la quieres en tu teléfono.');
+  else if (src === 'cam') toast('Foto agregada. Toca el botón de descarga si la quieres en tu teléfono.');
   nuevoLocChanged(true);
 }
 async function nuevoClassify() {
@@ -2631,10 +2631,8 @@ async function nuevoGallery() {
   let blob = p.file || (p.orig ? await phHiBlob(n.orig?.phHi) : null), low = false;
   if (!blob) { low = true; try { blob = await (await fetch(p.orig && n.orig?.userPhoto ? n.orig.userPhoto : p.preview)).blob(); } catch { blob = null; } }
   const t = n.mode !== 'later' && n.sel ? n.sel.taxon : null, at = hasLoc(p) ? p : n, info = p.orig ? n.orig : p;
-  openPhotoDl({ blob, low, when: n.when, shot: info?.shot, head: info?.head, alt: info?.alt, common: t ? cap(t.preferred_common_name) : '', sci: t?.name || '', lat: at.lat, lng: at.lng, place: n.place, done: () => {
-    p.savedGal = true;
-    document.querySelectorAll('.nv-gal, .nv-th-gal').forEach((b) => { b.classList.add('done'); b.innerHTML = I.check; b.title = 'Foto guardada en la galería'; b.setAttribute('aria-label', 'Foto guardada en la galería. Guardar de nuevo'); });
-  } });
+  // El botón mantiene siempre el ícono de descarga: se puede descargar las veces que se quiera.
+  openPhotoDl({ blob, low, when: n.when, shot: info?.shot, head: info?.head, alt: info?.alt, common: t ? cap(t.preferred_common_name) : '', sci: t?.name || '', lat: at.lat, lng: at.lng, place: n.place });
 }
 
 /* ---------- foto original y descarga con sello ---------- */
