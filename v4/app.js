@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.31';
+const APP_VERSION = '1.0.32';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -71,7 +71,11 @@ const SFX = {
   xp: [['square', 988, 0, 0, 0.07, 0.2], ['square', 1319, 0, 0.07, 0.18, 0.2]],
   levelup: [['triangle', 523, 0, 0, 0.14, 0.5], ['triangle', 659, 0, 0.14, 0.14, 0.5], ['triangle', 784, 0, 0.28, 0.14, 0.5], ['triangle', 1047, 0, 0.42, 0.5, 0.55], ['sine', 1568, 0, 0.42, 0.5, 0.2]],
   badge: [['sine', 1568, 0, 0, 0.12, 0.35], ['sine', 2093, 0, 0.1, 0.12, 0.35], ['sine', 2637, 0, 0.2, 0.4, 0.35]],
-  pop: [['sine', 420, 760, 0, 0.09, 0.3]]
+  pop: [['sine', 420, 760, 0, 0.09, 0.3]],
+  // Animación de captura: lanzar la semilla, absorber la planta y cada sacudida.
+  toss: [['sine', 260, 1300, 0, 0.32, 0.22]],
+  absorb: [['triangle', 1600, 220, 0, 0.3, 0.3], ['sine', 2400, 0, 0, 0.12, 0.1]],
+  wobble: [['sine', 190, 120, 0, 0.12, 0.45]]
 };
 function sfx(name) {
   if (settings.sound === false || !SFX[name]) return;
@@ -237,6 +241,7 @@ async function phFlush(list) {
 function saveCollection() {
   const pending = S.collection.filter((o) => isData(o.userPhoto) && !phBusy.has(o));
   const ok = writeCollection();
+  syncCaptured();
   if (pending.length) phFlush(pending);
   else if (!ok && !phBusy.size) phFull();
   phGcSoon();
@@ -557,10 +562,27 @@ const BANDS = [
   { id: 'tibio', max: () => 400, label: 'Cerca', icon: '●', bg: '#E1F2E8', fg: '#18261F' },
   { id: 'frio', max: () => Infinity, label: 'Lejos', icon: '○', bg: '#FFFFFF', fg: '#18261F' }
 ];
+// Especies ya capturadas (por su id de iNaturalist): en el mapa se marcan y no se pueden volver a capturar
+// hasta que se elimine su captura.
+const capturedIds = () => new Set(S.collection.filter((c) => c.kind === 'captura' && c.taxonId).map((c) => c.taxonId));
+const isCaptured = (sp, ids = capturedIds()) => !!sp?.inatId && ids.has(sp.inatId);
+let capKey = null;
+// Al guardar la colección: si cambió qué especies están capturadas, se redibujan los íconos del mapa.
+function syncCaptured() {
+  const k = [...capturedIds()].sort().join(',');
+  if (k === capKey) return;
+  const first = capKey === null;
+  capKey = k;
+  if (first) return;
+  renderPoints();
+  if (S.selected) renderNear();
+  radarCheck(true);
+}
 function nearestPoint() {
   let best = null;
+  const got = capturedIds();
   for (const p of S.points) {
-    if (!p.sp) continue;
+    if (!p.sp || isCaptured(p.sp, got)) continue;
     const d = dist(S.pos, p);
     if (!best || d < best.d) best = { p, d };
   }
@@ -662,21 +684,24 @@ function renderPoints() {
   }
   const iconSet = new Set([...best.values()].sort((a, b) => a.d - b.d).slice(0, MAX_ICONS).map((x) => x.p));
   for (const p of S.points) if (p.sim) iconSet.add(p);
+  const got = capturedIds();
+  capKey = [...got].sort().join(',');
   for (const p of S.points) {
     if (!p.sp || iconSet.has(p)) continue;
-    const r = rarity(p.sp);
-    const m = L.circleMarker([p.lat, p.lng], { radius: 4, weight: 2, color: '#0F2A1C', fillColor: r.color, fillOpacity: 0.9, bubblingMouseEvents: false });
+    const r = rarity(p.sp), g = isCaptured(p.sp, got);
+    const m = L.circleMarker([p.lat, p.lng], { radius: 4, weight: 2, color: g ? '#FFFFFF' : '#0F2A1C', fillColor: g ? '#8A948F' : r.color, fillOpacity: g ? 0.6 : 0.9, bubblingMouseEvents: false });
     m.on('click', () => selectPoint(p));
     pointsLayer.addLayer(m);
   }
   for (const p of iconSet) {
-    const r = rarity(p.sp);
+    const r = rarity(p.sp), g = isCaptured(p.sp, got);
     const img = p.sp.photo ? `background-image:url('${esc(p.sp.photo)}')` : '';
     const m = L.marker([p.lat, p.lng], {
       // Pin tipo gota con la foto de la especie, como en el prototipo; la punta marca el registro.
-      icon: L.divIcon({ className: '', html: `<div class="pin ${p.sim ? 'sim' : ''}" style="--rc:${r.color}"><div class="pm" style="${img}">${p.sp.photo ? '' : '🌿'}</div>${p.sim ? '<b class="sim-tag">DEMO</b>' : ''}</div>`, iconSize: [40, 48], iconAnchor: [20, 48] }),
-      zIndexOffset: p.sim ? 1500 : r.stars * 100,
-      title: p.sp.common || p.sp.sci,
+      // Si ya la capturaste, el pin queda atenuado y con un check.
+      icon: L.divIcon({ className: '', html: `<div class="pin ${p.sim ? 'sim' : ''} ${g ? 'got' : ''}" style="--rc:${g ? '#8A948F' : r.color}"><div class="pm" style="${img}">${p.sp.photo ? '' : '🌿'}</div>${g ? `<b class="got-tag" aria-hidden="true">${I.check}</b>` : ''}${p.sim ? '<b class="sim-tag">DEMO</b>' : ''}</div>`, iconSize: [40, 48], iconAnchor: [20, 48] }),
+      zIndexOffset: g ? -200 : p.sim ? 1500 : r.stars * 100,
+      title: `${p.sp.common || p.sp.sci}${g ? ' (capturada)' : ''}`,
       alt: p.sp.common || p.sp.sci,
       keyboard: true
     });
@@ -721,6 +746,7 @@ function renderNear() {
   const d = dist(S.pos, p);
   // En la v2 siempre hay que acercarse: con GPS caminando, en modo prueba arrastrando el avatar.
   const can = d <= settings.capture;
+  const got = isCaptured(p.sp);
   const hint = settings.demo ? `Arrastra tu avatar hasta ${settings.capture} m` : `Camina hasta ${settings.capture} m`;
   el.classList.add('on');
   el.innerHTML = `<div class="near">
@@ -728,7 +754,7 @@ function renderNear() {
     ${thumb(p.sp.photo)}
     <div class="info">${rarBadge(p.sp)}<b style="font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px">${esc(p.sp.common || p.sp.sci)}</b><span class="sci" style="font-size:14px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.sp.sci)}</span>
       <span style="font-size:12px;display:flex;gap:10px;align-items:center;margin-top:2px"><span style="font-weight:800;display:flex;gap:3px;align-items:center">${I.pin.replace('aria-hidden', 'style="width:13px;height:13px" aria-hidden')}${fmtDist(d)}</span><a href="#ficha/${esc(p.sp.id)}" style="font-weight:800">Ver ficha</a></span></div>
-    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding-top:20px">${can ? `<button class="cap" data-capture="${esc(p.sp.id)}" data-d="${Math.round(d)}">Capturar</button>` : `<span style="font-size:11px;font-weight:700;max-width:92px;text-align:right" class="muted">${hint} para capturar</span>`}</div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding-top:20px">${got ? `<span class="cap-got">${I.check}Capturada</span>` : can ? `<button class="cap" data-capture="${esc(p.sp.id)}" data-d="${Math.round(d)}">Capturar</button>` : `<span style="font-size:11px;font-weight:700;max-width:92px;text-align:right" class="muted">${hint} para capturar</span>`}</div>
   </div>`;
   requestAnimationFrame(placeFloating);
 }
@@ -1147,7 +1173,7 @@ async function renderFicha(id) {
           <a class="btn outline" href="${gbifKey ? `https://www.gbif.org/species/${gbifKey}` : `https://www.gbif.org/species/search?q=${encodeURIComponent(sci)}`}" target="_blank" rel="noopener">Ver en GBIF${I.ext}</a>
           <a class="btn outline" href="${t ? `https://www.inaturalist.org/taxa/${t.id}` : `https://www.inaturalist.org/taxa/search?q=${encodeURIComponent(sci)}`}" target="_blank" rel="noopener">Ver en iNaturalist${I.ext}</a>
         </div>
-        ${sp.dist != null ? `<button class="btn light" data-capture="${esc(sp.id)}">${I.cam}Capturar esta especie</button>` : ''}
+        ${sp.dist != null ? (isCaptured(sp) ? `<div class="note" style="display:flex;gap:8px;align-items:center">${I.check}<span>Ya capturaste esta especie. Si eliminas su captura vuelve a estar disponible en el mapa.</span></div>` : `<button class="btn light" data-capture="${esc(sp.id)}">${I.cam}Capturar esta especie</button>`) : ''}
         <button class="btn" data-act="ficha-pdf">${I.dl}Descargar ficha (PDF)</button>
       </div>
     </div>`;
@@ -1351,6 +1377,30 @@ async function loadFact(c) {
   } catch { c.fact = fallback; }
   if (S.capture === c && c.step === 'capturada' && route().name === 'captura') renderCaptura();
 }
+// Animación de captura (estilo juego): la semilla vuela hacia la planta que gira, la absorbe,
+// cae y se sacude tres veces; luego un destello y «¡Capturada!». Con movimiento reducido se salta.
+function capThrow() {
+  const c = S.capture;
+  if (!c || c.step !== 'carta' || c.throwing) return;
+  const stage = $('#cap-stage'), btn = $('.cap-throw');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const finish = () => {
+    if (S.capture !== c || route().name !== 'captura') return;
+    c.throwing = false; c.step = 'capturada';
+    playCaptureSound(); renderCaptura();
+  };
+  if (!stage || reduce) { finish(); return; }
+  c.throwing = true;
+  if (btn) { btn.disabled = true; btn.textContent = 'Capturando…'; }
+  const at = (ms, fn) => setTimeout(() => { if (S.capture === c && c.throwing) fn(); }, ms);
+  stage.classList.add('go', 'throw'); sfx('toss');
+  at(620, () => { stage.classList.add('absorb'); sfx('absorb'); vibrate(30); });
+  at(1150, () => stage.classList.add('drop'));
+  [1500, 2050, 2600].forEach((ms) => at(ms, () => { sfx('wobble'); vibrate(25); }));
+  at(1450, () => stage.classList.add('wobble'));
+  at(3050, () => { stage.classList.add('done'); sfx('badge'); vibrate([40, 40, 90]); });
+  at(4100, finish);
+}
 function startCapture(id, d) {
   const sp = findSp(id);
   if (!sp) return;
@@ -1384,12 +1434,19 @@ function renderCaptura() {
       <div style="display:flex;align-items:center;justify-content:space-between"><a href="#mapa" class="fab fun round f-white" aria-label="Cerrar">${I.x}</a><span class="chip" style="background:var(--lime);color:var(--edge);border:2px solid var(--edge)">Especie encontrada</span><span style="width:44px"></span></div>
       <div class="card float" style="--rc:${rr.color}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 6px 10px">${rarBadge(sp)}${isNew ? '<span class="chip" style="background:var(--sun);color:var(--edge);border:2px solid var(--edge)">Nueva</span>' : ''}</div>
-        <div class="ph" style="background-image:url('${esc(sp.photoM)}')"><span class="attr">${esc(sp.attr)}</span></div>
+        <div class="cap-stage ${c.throwing ? 'go' : ''}" id="cap-stage" aria-label="${esc(sp.common || sp.sci)} girando">
+          <i class="cap-glow"></i><i class="cap-ring"></i>
+          <div class="cap-spin"><div class="cap-face" style="background-image:url('${esc(sp.photoM)}')"></div><div class="cap-face cap-back" style="background-image:url('${esc(sp.photoM)}')"></div></div>
+          ${'<i class="cap-spark"></i>'.repeat(6)}
+          <div class="cap-orb" aria-hidden="true"><i></i></div>
+          <div class="cap-burst" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30}deg"></i>`).join('')}</div>
+          <b class="cap-msg">¡Capturada!</b>
+          <span class="attr">${esc(sp.attr)}</span></div>
         <div style="padding:10px 8px 4px;display:flex;flex-direction:column;gap:2px"><b style="font:700 26px var(--display)">${esc(sp.common || sp.sci)}</b><span class="sci" style="font-size:17px;color:var(--ink2)">${esc(sp.sci)}</span>${sp.family ? `<span class="muted" style="font-size:13px;font-weight:700">Familia ${esc(sp.family)}</span>` : ''}</div>
         <div class="stats"><div><b>${fmtDist(c.d)}</b><span>Distancia</span></div><div><b>${nf(sp.inatCount + sp.gbifCount)}</b><span>Registros</span></div><div><b>+${reward}</b><span>XP</span></div></div>
         ${rarityWhy(sp) ? `<div class="why" style="margin:6px 4px 2px">${rarityWhy(sp)}</div>` : ''}
       </div>
-      <div style="margin-top:auto;display:flex;flex-direction:column;gap:10px;align-items:center"><button class="btn mint" data-step="capturada" style="height:60px;font-size:20px;letter-spacing:.06em">Capturar</button><span style="font-size:13px;color:#BFCFC4;font-weight:700">${c.sim ? `Planta simulada (DEMO) a ${fmtDist(c.d)}` : `Estás a ${fmtDist(c.d)} de un registro real`}</span></div></div>`;
+      <div style="margin-top:auto;display:flex;flex-direction:column;gap:10px;align-items:center"><button class="btn mint cap-throw" data-act="cap-throw" style="height:60px;font-size:20px;letter-spacing:.06em" ${c.throwing ? 'disabled' : ''}>${c.throwing ? 'Capturando…' : 'Capturar'}</button><span style="font-size:13px;color:#BFCFC4;font-weight:700">${c.sim ? `Planta simulada (DEMO) a ${fmtDist(c.d)}` : `Estás a ${fmtDist(c.d)} de un registro real`}</span></div></div>`;
   } else if (c.step === 'capturada') {
     if (!c.saved) {
       c.saved = true;
@@ -3576,6 +3633,7 @@ document.addEventListener('click', async (e) => {
   if (d.capture) {
     // Regla del juego: solo se captura lo que tienes cerca. Si está lejos, te lleva a la planta en el mapa.
     const sp = findSp(d.capture);
+    if (isCaptured(sp)) { toast('Ya capturaste esta especie. Si eliminas su captura, vuelve a aparecer para capturarla.'); return; }
     const near = S.points.filter((p) => p.sp === sp).map((p) => ({ p, d: dist(S.pos, p) })).sort((a, b) => a.d - b.d)[0];
     if (near && near.d > settings.capture) {
       if (route().name !== 'mapa') location.hash = '#mapa';
@@ -3758,6 +3816,7 @@ document.addEventListener('click', async (e) => {
     case 'nv-discard-ok': nuevoDiscard(false); break;
     case 'sim': toggleSim(); break;
     case 'sim-photo': simCapturePhoto(); break;
+    case 'cap-throw': capThrow(); break;
     case 'ad-close': closeAd(); break;
     case 'cap-retry': if (S.capture?.file) onCapturePhoto(S.capture.file); break;
     case 'use-demo': stopWatch(); settings.demo = true; refreshAvatar(); closeModal(); setPos(DEMO.lat, DEMO.lng, DEMO.label); break;

@@ -968,3 +968,55 @@ body.is-offline .map-title span:not(.logo-leaf){color:#B23A2E;font-weight:800}
 .rf-nophoto b{color:var(--ink);font-size:16px}
 .rf-nophoto span{font-size:13px;line-height:1.45}
 .rf-nophoto .two{align-self:stretch;margin-top:8px}
+
+/* Mapa: especie ya capturada (atenuada, con check) */
+.pin.got .pm{filter:grayscale(.75) brightness(.95);opacity:.8}
+.pin.got .got-tag{position:absolute;right:-5px;top:-5px;width:20px;height:20px;border-radius:50%;background:#1F6B48;color:#fff;border:2px solid #fff;display:grid;place-items:center;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.pin.got .got-tag svg{width:12px;height:12px}
+.cap-got{display:inline-flex;align-items:center;gap:4px;padding:6px 10px;border-radius:999px;background:var(--g50,#EAF5EE);color:var(--g900,#0F3D26);font-size:12px;font-weight:800;white-space:nowrap}
+.cap-got svg{width:14px;height:14px}
+
+/* Captura animada: la planta gira y flota; al capturar, una semilla la absorbe, se sacude y estalla */
+.cap-stage{position:relative;height:250px;border-radius:16px;overflow:hidden;perspective:700px;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 78%,#3E8A5E 0,#1B4A31 45%,#0D2418 80%)}
+.cap-stage .attr{position:absolute;right:8px;bottom:6px;font-size:10px;color:rgba(255,255,255,.55);z-index:3}
+.cap-glow{position:absolute;left:50%;bottom:24px;width:160px;height:36px;margin-left:-80px;border-radius:50%;background:radial-gradient(closest-side,rgba(206,255,140,.75),rgba(206,255,140,0));animation:capGlow 1.8s ease-in-out infinite}
+.cap-ring{position:absolute;left:50%;bottom:24px;width:160px;height:36px;margin-left:-80px;border-radius:50%;border:2px solid rgba(214,255,160,.85);animation:capRing 1.8s ease-out infinite}
+.cap-spin{position:relative;width:148px;height:148px;margin-top:-26px;transform-style:preserve-3d;animation:capSpin 4.5s linear infinite}
+.cap-face{position:absolute;inset:0;border-radius:50%;background:#2A5A3E center/cover no-repeat;border:4px solid #fff;box-shadow:0 0 26px rgba(206,255,140,.6),inset 0 0 0 2px rgba(0,0,0,.08);backface-visibility:hidden}
+.cap-back{transform:rotateY(180deg);filter:brightness(.85)}
+.cap-spark{position:absolute;width:6px;height:6px;border-radius:50%;background:#E8FFB0;box-shadow:0 0 8px #CFFF7A;opacity:0;animation:capSpark 2.6s ease-in infinite}
+.cap-spark:nth-of-type(1){left:28%;bottom:40px;animation-delay:0s}
+.cap-spark:nth-of-type(2){left:70%;bottom:46px;animation-delay:.45s}
+.cap-spark:nth-of-type(3){left:40%;bottom:30px;animation-delay:.9s}
+.cap-spark:nth-of-type(4){left:62%;bottom:34px;animation-delay:1.3s}
+.cap-spark:nth-of-type(5){left:22%;bottom:60px;animation-delay:1.75s}
+.cap-spark:nth-of-type(6){left:78%;bottom:64px;animation-delay:2.1s}
+.cap-orb{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;opacity:0;z-index:2;border:3px solid #0F2A1C;background:radial-gradient(circle at 34% 28%,#fff 0 7%,#E4FF9E 13%,#7ACB6E 46%,#2E8B57 72%,#17502F 100%);box-shadow:0 6px 14px rgba(0,0,0,.4);transform-origin:50% 90%}
+.cap-orb i{position:absolute;left:50%;top:50%;width:20px;height:28px;margin:-14px 0 0 -10px;border-radius:0 100% 0 100%;background:rgba(255,255,255,.55);transform:rotate(38deg)}
+.cap-orb i::after{content:'';position:absolute;left:50%;top:3px;bottom:3px;width:2px;margin-left:-1px;background:rgba(23,80,47,.55);transform:rotate(-38deg)}
+.cap-burst{position:absolute;left:50%;top:50%;width:0;height:0;z-index:2}
+.cap-burst i{position:absolute;left:-3px;top:-9px;width:6px;height:18px;border-radius:3px;background:#E8FF9A;box-shadow:0 0 8px #CFFF7A;opacity:0}
+.cap-msg{position:absolute;top:18px;left:0;right:0;text-align:center;font:700 30px var(--display,inherit);color:#D9FF8A;text-shadow:0 2px 0 #0F2A1C,0 0 16px rgba(206,255,140,.8);opacity:0;z-index:3}
+.cap-stage.go .cap-spark,.cap-stage.go .cap-ring{display:none}
+.cap-stage.throw .cap-orb{animation:capToss .62s cubic-bezier(.25,.6,.35,1) forwards}
+.cap-stage.absorb .cap-spin{animation:capSuck .5s ease-in forwards}
+.cap-stage.absorb .cap-orb{animation:none;opacity:1;transform:translateY(-26px);box-shadow:0 0 36px 14px rgba(230,255,170,.85)}
+.cap-stage.drop .cap-orb{animation:capDrop .32s cubic-bezier(.5,0,1,.6) forwards;box-shadow:0 6px 14px rgba(0,0,0,.4)}
+.cap-stage.wobble .cap-orb{animation:capWob .55s ease-in-out 3 both}
+.cap-stage.done .cap-orb{animation:capDone .6s ease-out forwards}
+.cap-stage.done .cap-burst{top:calc(50% + 62px)}
+.cap-stage.done .cap-burst i{animation:capRay .75s ease-out forwards}
+.cap-stage.done .cap-msg{animation:capMsg .55s cubic-bezier(.3,1.6,.5,1) forwards}
+.cap-stage.done .cap-glow{background:radial-gradient(closest-side,rgba(255,240,150,.95),rgba(255,240,150,0))}
+@keyframes capSpin{0%{transform:translateY(0) rotateY(0)}25%{transform:translateY(-9px) rotateY(90deg)}50%{transform:translateY(0) rotateY(180deg)}75%{transform:translateY(-9px) rotateY(270deg)}100%{transform:translateY(0) rotateY(360deg)}}
+@keyframes capGlow{50%{opacity:.55;transform:scaleX(.9)}}
+@keyframes capRing{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.35);opacity:0}}
+@keyframes capSpark{0%{opacity:0;transform:translateY(0)}20%{opacity:1}100%{opacity:0;transform:translateY(-120px)}}
+@keyframes capToss{0%{opacity:1;transform:translate(0,230px) scale(.45) rotate(0)}55%{opacity:1;transform:translate(-14px,-90px) scale(.9) rotate(420deg)}100%{opacity:1;transform:translate(0,-26px) scale(1) rotate(720deg)}}
+@keyframes capSuck{0%{transform:translateY(0) scale(1);filter:brightness(1)}40%{filter:brightness(2.4)}100%{transform:translateY(0) scale(0) rotateY(540deg);filter:brightness(3);opacity:0}}
+@keyframes capDrop{0%{opacity:1;transform:translateY(-26px)}80%{opacity:1;transform:translateY(66px)}100%{opacity:1;transform:translateY(62px)}}
+@keyframes capWob{0%,100%{opacity:1;transform:translateY(62px) rotate(0)}25%{opacity:1;transform:translateY(62px) rotate(-24deg)}75%{opacity:1;transform:translateY(62px) rotate(24deg)}}
+@keyframes capDone{0%{opacity:1;transform:translateY(62px) scale(1)}40%{opacity:1;transform:translateY(62px) scale(1.22);box-shadow:0 0 34px 12px rgba(255,240,150,.9)}100%{opacity:1;transform:translateY(62px) scale(1.05);box-shadow:0 0 18px 6px rgba(255,240,150,.6)}}
+@keyframes capRay{0%{opacity:1;transform:rotate(var(--a)) translateY(-20px) scaleY(.6)}100%{opacity:0;transform:rotate(var(--a)) translateY(-95px) scaleY(1.2)}}
+@keyframes capMsg{0%{opacity:0;transform:scale(.3)}100%{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.cap-spin,.cap-glow,.cap-ring,.cap-spark{animation:none}}
