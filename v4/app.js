@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.38';
+const APP_VERSION = '1.0.39';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -1415,12 +1415,13 @@ const camOk = () => !!navigator.mediaDevices?.getUserMedia && window.isSecureCon
 let camStream = null, camFor = null;
 function stopCamera() { camStream?.getTracks().forEach((tr) => tr.stop()); camStream = null; }
 function closeCamera() {
-  stopCamera(); camFor = null;
+  stopCamera(); camFor = null; headStop();
   const el = $('#camx');
   if (el) { el.hidden = true; el.innerHTML = ''; }
 }
 async function openCamera(target) {
   closeModal();
+  headStart();
   const run = (camFor = { target });
   let el = $('#camx');
   if (!el) { el = document.createElement('div'); el.id = 'camx'; el.className = 'camx'; $('#phone').appendChild(el); }
@@ -1460,10 +1461,13 @@ async function cameraShot() {
     cv.width = cv.height = 0;
   }
   if (camFor !== f) return;
+  const info = { shot: localNowS(), head: headNow(), alt: altNow() };
   closeCamera();
   if (!blob) { toast('No se pudo tomar la foto. Inténtalo de nuevo.'); return; }
   sfx('pop');
-  usePhotoFiles(f.target, [new File([blob], `foto-${Date.now()}.jpg`, { type: blob.type || 'image/jpeg', lastModified: Date.now() })], 'cam');
+  const file = new File([blob], `foto-${Date.now()}.jpg`, { type: blob.type || 'image/jpeg', lastModified: Date.now() });
+  file.nx = info;
+  usePhotoFiles(f.target, [file], 'cam');
 }
 // Entrega las fotos elegidas a la pantalla que las pidió.
 function usePhotoFiles(target, files, src) {
@@ -1682,7 +1686,7 @@ async function confirmCapture() {
   c.confirming = false;
   if (S.capture !== c) return;
   const prevEntry = S.collection.find((o) => o.uid === c.uid);
-  const entry = Object.assign({}, prevEntry, { uid: c.uid, id: String(t.id), taxonId: t.id, sci: t.name, common: cap(t.preferred_common_name), photo: photoUrl(t.default_photo, 'square') || c.sp.photo, userPhoto: c.preview, status: c.result.status, conf: c.matches[c.pick].pct, date: today(), when: localNow(), lat: S.pos.lat, lng: S.pos.lng, kind: 'captura', pendingSync: !!c.result.offline, sim: !!c.simShot });
+  const entry = Object.assign({}, prevEntry, { uid: c.uid, id: String(t.id), taxonId: t.id, sci: t.name, common: cap(t.preferred_common_name), photo: photoUrl(t.default_photo, 'square') || c.sp.photo, userPhoto: c.preview, status: c.result.status, conf: c.matches[c.pick].pct, date: today(), when: localNow(), lat: S.pos.lat, lng: S.pos.lng, kind: 'captura', pendingSync: !!c.result.offline, sim: !!c.simShot, ...photoInfo(c.simShot ? null : { shot: localNowS(), alt: altNow(), ...(c.file?.nx || {}) }) });
   phKeepHi(entry, c.simShot ? null : c.file);
   addToCollection(entry);
   c.xp = STATUS_XP[c.result.status] || 0;
@@ -2412,6 +2416,8 @@ function exifMeta(v, t) {
     const d = ex[0x9003] || ex[0x9004];
     const m = d && str(d).match(/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d)/);
     if (m) out.when = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
+    const ms = d && str(d).match(/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);
+    if (ms) out.shot = `${ms[1]}-${ms[2]}-${ms[3]}T${ms[4]}:${ms[5]}:${ms[6]}`;
   }
   if (ifd0[0x8825]) {
     const g = ifd(u32(ifd0[0x8825].at));
@@ -2422,6 +2428,8 @@ function exifMeta(v, t) {
       if (g[3] && chr(g[3]) === 'W') lng = -lng;
       if (Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) Object.assign(out, { lat, lng });
     }
+    if (g[6]) { const a = rat(u32(g[6].at)) * (g[5] && v.getUint8(t + g[5].at) === 1 ? -1 : 1); if (Number.isFinite(a)) out.alt = Math.round(a); }
+    if (g[0x11]) { const h = rat(u32(g[0x11].at)); if (Number.isFinite(h) && h >= 0 && h <= 360) out.head = Math.round(h) % 360; }
   }
   return out;
 }
@@ -2498,12 +2506,13 @@ async function onNuevoPhoto(files, how, src) {
     let preview;
     try { preview = await shrink(f); } catch { continue; }
     // Cámara: tu ubicación actual. Galería: la guardada en la foto (o la actual si no trae).
-    const meta = src === 'cam' ? {} : await photoMeta(f);
-    const p = { file: f, preview };
-    if (hasLoc(meta)) { Object.assign(p, { lat: meta.lat, lng: meta.lng, src: 'foto' }); fromPhoto++; }
+    const meta = src === 'cam' && f.nx ? {} : await photoMeta(f), nx = f.nx || {};
+    const p = { file: f, preview, shot: nx.shot || meta.shot || (src === 'cam' ? localNowS() : undefined), head: nx.head ?? meta.head, alt: nx.alt ?? meta.alt ?? (src === 'cam' ? altNow() : undefined) };
+    if (src !== 'cam' && hasLoc(meta)) { Object.assign(p, { lat: meta.lat, lng: meta.lng, src: 'foto' }); fromPhoto++; }
     else if (n.edit && !n.photos.length && n.lat != null) Object.assign(p, { lat: n.lat, lng: n.lng, src: 'registro' });
     else { Object.assign(p, await hereP, { src: src === 'cam' ? 'gps' : 'actual' }); if (src !== 'cam') noGps++; }
-    if (meta.when && !n.edit && !n.photos.length && !items.length) n.when = meta.when;
+    const w0 = src === 'cam' ? p.shot?.slice(0, 16) : meta.when;
+    if (w0 && !n.edit && !n.photos.length && !items.length) n.when = w0;
     items.push(p);
   }
   if (S.nuevo !== n) return;
@@ -2557,7 +2566,7 @@ function nuevoSaveEdit(stay) {
   const same = n.photos.length === 1 && mp.orig;
   const upd = { ...o, userPhoto: !mp ? '' : mp.orig ? o.userPhoto : mp.preview, notes: n.notes, date: n.when.slice(0, 10), when: n.when, lat: n.lat, lng: n.lng, place: n.place || '' };
   if (n.fc) upd.form = fcCopy(n.fc);
-  if (!mp) { delete upd.ph; delete upd.phHi; } else if (!mp.orig) phKeepHi(upd, mp.file);
+  if (!mp) { delete upd.ph; delete upd.phHi; } else if (!mp.orig) { phKeepHi(upd, mp.file); Object.assign(upd, photoInfo(mp)); }
   if (!same) Object.assign(upd, { photos: n.photos.length, photoLocs: n.photos.map((q) => (hasLoc(q) ? [q.lat, q.lng] : null)) });
   else if (o.photoLocs?.length) upd.photoLocs = o.photoLocs.map((q) => (q && o.lat != null && q[0] === o.lat && q[1] === o.lng ? [n.lat, n.lng] : q));
   if (later) {
@@ -2579,7 +2588,7 @@ function nuevoSaveEdit(stay) {
 function nuevoSave() {
   if (S.nuevo?.edit) { nuevoSaveEdit(); return; }
   const n = S.nuevo, later = n.mode === 'later' || !n.sel || !n.result;
-  const base = { uid: n.uid, userPhoto: n.photos[n.main].preview, photos: n.photos.length, photoLocs: n.photos.map((p) => (hasLoc(p) ? [p.lat, p.lng] : null)), notes: n.notes, date: n.when.slice(0, 10), when: n.when, lat: n.lat, lng: n.lng, place: n.place || '', kind: 'nuevo', form: n.fc ? fcCopy(n.fc) : undefined };
+  const base = { uid: n.uid, userPhoto: n.photos[n.main].preview, photos: n.photos.length, photoLocs: n.photos.map((p) => (hasLoc(p) ? [p.lat, p.lng] : null)), notes: n.notes, date: n.when.slice(0, 10), when: n.when, lat: n.lat, lng: n.lng, place: n.place || '', kind: 'nuevo', form: n.fc ? fcCopy(n.fc) : undefined, ...photoInfo(n.photos[n.main]) };
   if (later) {
     phKeepHi(base, n.photos[n.main].file);
     addToCollection(Object.assign(base, { id: '', taxonId: null, sci: '', common: '', photo: '', status: 'sin_identificar' }));
@@ -2621,8 +2630,8 @@ async function nuevoGallery() {
   // Se descarga la foto original (resolución completa); si no está, la versión reducida.
   let blob = p.file || (p.orig ? await phHiBlob(n.orig?.phHi) : null), low = false;
   if (!blob) { low = true; try { blob = await (await fetch(p.orig && n.orig?.userPhoto ? n.orig.userPhoto : p.preview)).blob(); } catch { blob = null; } }
-  const t = n.mode !== 'later' && n.sel ? n.sel.taxon : null, at = hasLoc(p) ? p : n;
-  openPhotoDl({ blob, low, when: n.when, common: t ? cap(t.preferred_common_name) : '', sci: t?.name || '', lat: at.lat, lng: at.lng, place: n.place, done: () => {
+  const t = n.mode !== 'later' && n.sel ? n.sel.taxon : null, at = hasLoc(p) ? p : n, info = p.orig ? n.orig : p;
+  openPhotoDl({ blob, low, when: n.when, shot: info?.shot, head: info?.head, alt: info?.alt, common: t ? cap(t.preferred_common_name) : '', sci: t?.name || '', lat: at.lat, lng: at.lng, place: n.place, done: () => {
     p.savedGal = true;
     document.querySelectorAll('.nv-gal, .nv-th-gal').forEach((b) => { b.classList.add('done'); b.innerHTML = I.check; b.title = 'Foto guardada en la galería'; b.setAttribute('aria-label', 'Foto guardada en la galería. Guardar de nuevo'); });
   } });
@@ -2647,38 +2656,84 @@ async function phHiBlob(key) {
   try { const b = await phTx('readonly', (st) => st.get(key)); return b instanceof Blob ? b : null; } catch { return null; }
 }
 
-// Nombre del archivo: solo la fecha y la hora del registro (AAAA-MM-DD_HH-MM.jpg).
-const photoName = (when) => {
-  const w = String(when || localNow());
-  return `${w.slice(0, 10)}${w.length > 10 ? `_${w.slice(11, 16).replace(':', '-')}` : ''}.jpg`;
+// Momento exacto de la foto (con segundos) si coincide con la fecha y hora del registro; si no, la del registro.
+function pdlTime(p) {
+  const w = String(p.when || ''), s = String(p.shot || '');
+  if (s.length >= 19 && (!w || s.slice(0, 16) === w.slice(0, 16) || (w.length === 10 && s.slice(0, 10) === w))) return s.slice(0, 19);
+  return w.length > 10 ? `${w.slice(0, 16)}:00` : w.slice(0, 10);
+}
+// Nombre del archivo: NatureExplorer_AAAAMMDD_HHMMSS.jpg
+const photoName = (t) => {
+  const w = String(t || localNowS());
+  return `NatureExplorer_${w.slice(0, 10).replace(/-/g, '')}${w.length > 10 ? `_${w.slice(11, 19).replace(/:/g, '').padEnd(6, '0')}` : ''}.jpg`;
 };
+const MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const RUMBO = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+const rumbo = (h) => `${Math.round(h) % 360}° ${RUMBO[Math.round(h / 45) % 8]}`;
 
-const PDL_DEF = { on: true, date: true, sp: true, gps: true, place: false };
-const pdlOpts = () => Object.assign({}, PDL_DEF, settings.stamp || {});
-const PDL_OPTS = [['date', 'Fecha y hora'], ['sp', 'Especie'], ['gps', 'Coordenadas'], ['place', 'Lugar']];
+// Datos que se pueden imprimir en la foto. Los de texto se ordenan; el mapa va aparte (abajo a la izquierda).
+const PDL_ITEMS = { date: 'Fecha y hora', compass: 'Brújula', addr: 'Dirección', alt: 'Altitud', sp: 'Especie', coords: 'Coordenadas', tag: 'Etiqueta' };
+const PDL_DEF = { on: true, map: true, tag: '', order: ['date', 'compass', 'addr', 'alt', 'sp', 'coords', 'tag'], it: { date: true, compass: true, addr: true, alt: true, sp: true, coords: false, tag: false } };
+function pdlOpts() {
+  const s = settings.stamp2 || {};
+  const o = { ...PDL_DEF, ...s, it: { ...PDL_DEF.it, ...(s.it || {}) } };
+  o.order = [...(s.order || []).filter((k) => PDL_ITEMS[k]), ...PDL_DEF.order.filter((k) => !(s.order || []).includes(k))];
+  return o;
+}
+function pdlSave(o) { settings.stamp2 = o; saveSettings(); }
 
-// d = { blob, low, when, common, sci, lat, lng, place, done }
+// d = { blob, low, when, shot, head, alt, common, sci, lat, lng, place, done }
 async function openPhotoDl(d) {
   if (!d.blob) { toast('Esta foto no está disponible.'); return; }
-  S.pdl = { ...d, img: null };
+  const p = (S.pdl = { ...d, img: null, addr: null, elev: d.alt ?? null, mapImg: null, wait: { addr: d.lat != null, alt: d.alt == null && d.lat != null, map: d.lat != null } });
   openModal(`<div class="top"><h2>Descargar foto</h2><button class="x" data-act="pdl-close" aria-label="Cerrar">${I.x}</button></div>
     <div class="pdl-pv"><canvas id="pdl-cv" aria-label="Vista previa de la foto"></canvas></div>
     <div id="pdl-body"></div>`);
   pdlBody();
-  try {
-    S.pdl.img = await pdlImage(d.blob);
-  } catch { closeModal(); S.pdl = null; toast('No se pudo abrir la foto.'); return; }
+  const done = (k) => { if (S.pdl !== p) return; p.wait[k] = false; pdlBody(); pdlPreview(); };
+  if (d.lat != null) {
+    pdlAddress(d.lat, d.lng).then((a) => { p.addr = a.length ? a : d.place ? [d.place] : null; done('addr'); });
+    if (p.wait.alt) pdlElevation(d.lat, d.lng).then((v) => { p.elev = v; done('alt'); });
+    pdlMap(d.lat, d.lng).then((m) => { p.mapImg = m; done('map'); });
+  }
+  try { p.img = await pdlImage(d.blob); } catch { closeModal(); S.pdl = null; toast('No se pudo abrir la foto.'); return; }
   pdlPreview();
+}
+// Valor de cada dato (null si no está disponible).
+function pdlVal(p, k) {
+  const t = pdlTime(p);
+  switch (k) {
+    case 'date': {
+      if (!t) return null;
+      const [y, m, dd] = t.slice(0, 10).split('-');
+      return `${+dd} ${MES3[+m - 1]} ${y}${t.length > 10 ? ` ${t.slice(11, 19)}` : ''}`;
+    }
+    case 'compass': return p.head != null ? rumbo(p.head) : null;
+    case 'addr': return p.addr?.length ? p.addr : null;
+    case 'alt': return p.elev != null ? `Altitud: ${Math.round(p.elev)} msnm` : null;
+    case 'sp': return p.sci ? (p.common ? [{ t: `${p.common} · ` }, { t: p.sci, i: true }] : [{ t: p.sci, i: true }]) : null;
+    case 'coords': return p.lat != null ? `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : null;
+    case 'tag': { const s = pdlOpts().tag.trim(); return s || null; }
+  }
+  return null;
 }
 function pdlBody() {
   const b = $('#pdl-body'), p = S.pdl;
   if (!b || !p) return;
   const o = pdlOpts();
+  const why = (k) => (p.wait[k] ? 'Cargando…' : k === 'compass' ? 'La foto no tiene dato de brújula' : k === 'tag' ? '' : 'Sin dato');
+  const prev = (v) => (Array.isArray(v) ? v.map((s) => (typeof s === 'string' ? s : s.t)).join(Array.isArray(v) && typeof v[0] === 'string' ? ', ' : '') : v);
+  const rows = o.order.map((k, i) => {
+    const v = pdlVal(p, k), dis = k !== 'tag' && v == null;
+    return `<div class="pdl-it ${dis ? 'dis' : ''}"><label class="fc-check"><input type="checkbox" data-pdl-opt="${k}" ${o.it[k] && !dis ? 'checked' : ''} ${dis ? 'disabled' : ''}><span><b>${PDL_ITEMS[k]}</b><small>${esc(v != null ? prev(v) : why(k))}</small></span></label>
+      <div class="pdl-mv"><button data-pdl-mv="${k}:-1" aria-label="Subir ${PDL_ITEMS[k]}" ${i ? '' : 'disabled'}>${I.up}</button><button data-pdl-mv="${k}:1" aria-label="Bajar ${PDL_ITEMS[k]}" ${i < o.order.length - 1 ? '' : 'disabled'}>${I.up}</button></div>
+      ${k === 'tag' && o.it.tag ? `<input class="pdl-tag" data-pdl-tag type="text" maxlength="40" placeholder="Escribe tu etiqueta, p. ej. #miguel" value="${esc(o.tag)}">` : ''}</div>`;
+  }).join('');
+  const mapDis = !p.wait.map && !p.mapImg;
   b.innerHTML = `<div class="seg pdl-mode" role="group" aria-label="Tipo de descarga"><button class="${o.on ? '' : 'on'}" data-pdl-mode="0" aria-pressed="${!o.on}">Original</button><button class="${o.on ? 'on' : ''}" data-pdl-mode="1" aria-pressed="${o.on}">Con sello</button></div>
-    ${o.on ? `<div class="pdl-opts">${PDL_OPTS.map(([k, l]) => {
-      const dis = (k === 'sp' && !p.sci) || (k === 'gps' && p.lat == null) || (k === 'place' && !p.place);
-      return `<label class="fc-check ${dis ? 'dis' : ''}"><input type="checkbox" data-pdl-opt="${k}" ${o[k] && !dis ? 'checked' : ''} ${dis ? 'disabled' : ''}>${l}</label>`;
-    }).join('')}</div>` : '<p class="muted pdl-note">La foto se descarga tal como se tomó, sin marcas.</p>'}
+    ${o.on ? `<div class="pdl-sec"><span class="ff-lbl">Datos en la foto</span><small class="muted">Las flechas cambian el orden del texto, de arriba hacia abajo.</small></div>
+    <div class="pdl-list">${rows}</div>
+    <div class="pdl-it pdl-map ${mapDis ? 'dis' : ''}"><label class="fc-check"><input type="checkbox" data-pdl-opt="map" ${o.map && !mapDis ? 'checked' : ''} ${mapDis ? 'disabled' : ''}><span><b>Mapa</b><small>${p.wait.map ? 'Cargando…' : mapDis ? 'Sin conexión o sin ubicación' : 'Abajo a la izquierda, con la ubicación marcada'}</small></span></label></div>` : '<p class="muted pdl-note">La foto se descarga tal como se tomó, sin marcas.</p>'}
     ${p.low ? '<p class="pdl-low">Este registro solo tiene la foto en calidad reducida (640 px). Los registros nuevos guardan la foto original.</p>' : ''}
     <div class="two"><button class="btn light" data-act="pdl-close">Cancelar</button><button class="btn" data-act="pdl-go">${I.dl}Descargar</button></div>`;
 }
@@ -2690,52 +2745,104 @@ async function pdlImage(blob) {
   try { return await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; }); }
   finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
 }
-// Líneas del sello según las opciones marcadas.
-function pdlLines(p, o) {
-  const L = [];
-  if (o.sp && p.sci) L.push(p.common ? [{ t: `${p.common}  ·  `, b: true }, { t: p.sci, i: true }] : [{ t: p.sci, i: true, b: true }]);
-  if (o.date && p.when) {
-    const w = String(p.when), dt = new Date(w.length > 10 ? w : `${w}T12:00`);
-    const s = dt.toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }) + (w.length > 10 ? `  ·  ${w.slice(11, 16)}` : '');
-    L.push([{ t: s }]);
-  }
-  const g = [];
-  if (o.gps && p.lat != null) g.push(`${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`);
-  if (o.place && p.place) g.push(p.place);
-  if (g.length) L.push([{ t: g.join('  ·  ') }]);
-  return L;
+// Dirección en líneas (calle y número, comuna, ciudad, región).
+async function pdlAddress(lat, lng) {
+  try {
+    const r = await getJSON(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&langCode=es&location=${lng},${lat}`);
+    const a = r.address || {};
+    return [...new Set([a.Address, a.City || a.Neighborhood, a.Subregion, a.Region].map((s) => String(s || '').trim()).filter(Boolean))];
+  } catch { return []; }
 }
-// Dibuja la foto y el sello (franja inferior oscura con texto blanco) en un canvas de ancho w.
+// Altura sobre el nivel del mar del terreno, si la foto no la trae.
+async function pdlElevation(lat, lng) {
+  try { const r = await getJSON(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(5)}&longitude=${lng.toFixed(5)}`); const v = r.elevation?.[0]; return Number.isFinite(v) ? v : null; } catch { return null; }
+}
+// Mapa de calles alrededor del punto (cuadrado de 600 px, zoom 16).
+async function pdlMap(lat, lng) {
+  try {
+    const z = 16, N = 256 * 2 ** z, R = 300;
+    const x = ((lng + 180) / 360) * N, s = Math.sin((lat * Math.PI) / 180), y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * N;
+    const cv = document.createElement('canvas'); cv.width = cv.height = R * 2;
+    const g = cv.getContext('2d'); g.fillStyle = '#E8EAE6'; g.fillRect(0, 0, R * 2, R * 2);
+    const jobs = [];
+    for (let tx = Math.floor((x - R) / 256); tx <= Math.floor((x + R) / 256); tx++) {
+      for (let ty = Math.floor((y - R) / 256); ty <= Math.floor((y + R) / 256); ty++) {
+        jobs.push(fetch(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${ty}/${tx}`).then((r) => (r.ok ? r.blob() : Promise.reject())).then(createImageBitmap).then((im) => { g.drawImage(im, tx * 256 - (x - R), ty * 256 - (y - R)); im.close?.(); }));
+      }
+    }
+    const res = await Promise.allSettled(jobs);
+    return res.some((r) => r.status === 'fulfilled') ? cv : null;
+  } catch { return null; }
+}
+// Dibuja la foto y el sello estilo «cámara con datos»: brújula arriba a la izquierda, mapa abajo a la izquierda
+// y el texto alineado a la derecha, abajo.
 function pdlDraw(cv, w) {
   const p = S.pdl, img = p.img, o = pdlOpts();
-  const iw = img.width, ih = img.height, k = w / iw, h = Math.round(ih * k);
-  cv.width = Math.round(w); cv.height = h;
+  const k = w / img.width, W = Math.round(w), H = Math.round(img.height * k);
+  cv.width = W; cv.height = H;
   const x = cv.getContext('2d');
-  x.drawImage(img, 0, 0, cv.width, h);
+  x.drawImage(img, 0, 0, W, H);
   if (!o.on) return;
-  const L = pdlLines(p, o);
-  if (!L.length) return;
-  const fs = Math.max(10, Math.min(cv.width, h) * 0.04), lh = fs * 1.38, pad = fs * 0.95;
-  const bandH = pad * 2 + lh * L.length + fs * 1.2;
-  const gr = x.createLinearGradient(0, h - bandH, 0, h);
-  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.35, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,.72)');
-  x.fillStyle = gr; x.fillRect(0, h - bandH, cv.width, bandH);
-  x.fillStyle = '#fff'; x.textBaseline = 'alphabetic';
-  x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = fs * 0.25;
-  const fam = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', maxW = cv.width - pad * 2;
-  L.forEach((segs, li) => {
-    const big = li === 0 && o.sp && p.sci, size = big ? fs * 1.12 : fs * 0.92;
-    let cx = pad, y = h - pad - lh * (L.length - 1 - li) - fs * 0.2;
-    for (const s of segs) {
-      x.font = `${s.i ? 'italic ' : ''}${s.b || big ? 700 : 500} ${size}px ${fam}`;
-      let t = s.t;
-      while (t.length > 1 && cx + x.measureText(t).width > pad + maxW) t = `${t.slice(0, -2)}…`;
-      x.fillText(t, cx, y);
-      cx += x.measureText(t).width;
-      if (cx >= pad + maxW) break;
-    }
+  const B = Math.min(W, H), m = B * 0.045;
+  const shadow = (on) => { x.shadowColor = on ? 'rgba(0,0,0,.6)' : 'transparent'; x.shadowBlur = on ? B * 0.008 : 0; x.shadowOffsetX = x.shadowOffsetY = on ? B * 0.0015 : 0; };
+  // Brújula: el anillo gira para que la N apunte al norte; la aguja azul es hacia donde mira la cámara.
+  if (o.it.compass && p.head != null) {
+    const D = B * 0.2, r = D / 2, cx = m + r, cy = m + r, sw = D * 0.13, rr = r - sw / 2;
+    x.save(); shadow(true);
+    x.lineWidth = sw; x.strokeStyle = 'rgba(64,64,64,.88)'; x.beginPath(); x.arc(cx, cy, rr, 0, Math.PI * 2); x.stroke();
+    shadow(false);
+    x.fillStyle = '#fff'; x.font = `700 ${sw * 0.72}px system-ui, -apple-system, Roboto, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    [['N', 0], ['E', 90], ['S', 180], ['O', 270]].forEach(([l, a]) => {
+      const t = ((a - p.head) * Math.PI) / 180;
+      x.save(); x.translate(cx + Math.sin(t) * rr, cy - Math.cos(t) * rr); x.rotate(t); x.fillText(l, 0, 0); x.restore();
+    });
+    shadow(true);
+    x.fillStyle = '#1FA3DC'; x.beginPath(); x.moveTo(cx, cy - rr * 0.82); x.lineTo(cx - D * 0.045, cy + rr * 0.55); x.lineTo(cx + D * 0.045, cy + rr * 0.55); x.closePath(); x.fill();
+    x.restore();
+  }
+  // Mapa con la ubicación marcada.
+  let mapTop = H, mapRight = 0;
+  if (o.map && p.mapImg) {
+    const S2 = B * 0.3, mx = m, my = H - m - S2;
+    x.save(); shadow(true); x.fillStyle = '#fff'; x.fillRect(mx - B * 0.003, my - B * 0.003, S2 + B * 0.006, S2 + B * 0.006); shadow(false);
+    x.drawImage(p.mapImg, mx, my, S2, S2);
+    const px = mx + S2 / 2, py = my + S2 / 2, pr = S2 * 0.055;
+    shadow(true); x.fillStyle = '#D93025'; x.beginPath(); x.arc(px, py - pr * 1.9, pr, Math.PI * 0.85, Math.PI * 2.15); x.lineTo(px, py); x.closePath(); x.fill();
+    shadow(false); x.fillStyle = '#8A1C14'; x.beginPath(); x.arc(px, py - pr * 1.9, pr * 0.38, 0, Math.PI * 2); x.fill();
+    x.fillStyle = 'rgba(40,40,40,.75)'; x.font = `500 ${S2 * 0.045}px system-ui, sans-serif`; x.textAlign = 'right'; x.textBaseline = 'bottom'; x.fillText('© Esri', mx + S2 - S2 * 0.02, my + S2 - S2 * 0.01);
+    x.restore();
+    mapTop = my - m * 0.5; mapRight = mx + S2 + m * 0.6;
+  }
+  // Texto en el orden elegido, alineado a la derecha y apilado desde abajo.
+  const lines = [];
+  o.order.forEach((k) => {
+    if (!o.it[k]) return;
+    const v = pdlVal(p, k);
+    if (v == null) return;
+    if (k === 'addr') v.forEach((s) => lines.push([{ t: s }]));
+    else lines.push(typeof v === 'string' ? [{ t: v }] : v);
   });
-  x.shadowBlur = 0;
+  if (!lines.length) return;
+  const fs = B * 0.042, lh = fs * 1.22, fam = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', right = W - m;
+  x.save(); shadow(true); x.fillStyle = '#fff'; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+  lines.forEach((segs, i) => {
+    const base = H - m - lh * (lines.length - 1 - i), top = base - fs;
+    const left = base > mapTop && mapRight ? mapRight : m;
+    const font = (s, z) => `${s.i ? 'italic ' : ''}500 ${z}px ${fam}`;
+    const width = (z) => segs.reduce((a, s) => { x.font = font(s, z); return a + x.measureText(s.t).width; }, 0);
+    let z = fs, ww = width(z);
+    if (ww > right - left) { z = Math.max(fs * 0.7, (fs * (right - left)) / ww); ww = width(z); }
+    let cx = Math.max(left, right - ww);
+    for (const s of segs) {
+      x.font = font(s, z);
+      let t = s.t;
+      while (t.length > 1 && cx + x.measureText(t).width > right) t = `${t.slice(0, -2)}…`;
+      x.fillText(t, cx, base);
+      cx += x.measureText(t).width;
+    }
+    if (top < 0) return;
+  });
+  x.restore();
 }
 function pdlPreview() {
   const cv = $('#pdl-cv'), p = S.pdl;
@@ -2744,12 +2851,26 @@ function pdlPreview() {
   pdlDraw(cv, w);
 }
 function pdlSet(k, v) {
-  settings.stamp = Object.assign(pdlOpts(), { [k]: v });
-  saveSettings();
-  if (k === 'on') pdlBody();
+  const o = pdlOpts();
+  if (k === 'on' || k === 'map') o[k] = v; else if (PDL_ITEMS[k]) o.it[k] = v;
+  pdlSave(o);
+  if (k !== 'map') pdlBody();
   pdlPreview();
+  if (k === 'tag' && v) setTimeout(() => $('[data-pdl-tag]')?.focus(), 0);
 }
-// Fecha y GPS dentro del archivo (EXIF) para que la galería ordene y ubique la foto con sello.
+function pdlMove(k, dir) {
+  const o = pdlOpts(), i = o.order.indexOf(k), j = i + dir;
+  if (i < 0 || j < 0 || j >= o.order.length) return;
+  [o.order[i], o.order[j]] = [o.order[j], o.order[i]];
+  pdlSave(o); pdlBody(); pdlPreview();
+}
+let pdlTagT = 0;
+document.addEventListener('input', (e) => {
+  if (e.target.dataset?.pdlTag == null || !S.pdl) return;
+  const o = pdlOpts(); o.tag = e.target.value; pdlSave(o);
+  clearTimeout(pdlTagT); pdlTagT = setTimeout(pdlPreview, 120);
+});
+// Fecha, GPS, altitud y rumbo dentro del archivo (EXIF) para que la galería ordene y ubique la foto con sello.
 let piexifP = null;
 function loadPiexif() {
   if (window.piexif) return Promise.resolve(window.piexif);
@@ -2765,21 +2886,23 @@ function loadPiexif() {
 async function pdlExif(dataUrl, p) {
   try {
     const px = await loadPiexif();
-    const w = String(p.when || ''), ex = {}, gps = {};
-    if (w) ex[px.ExifIFD.DateTimeOriginal] = `${w.slice(0, 10).replace(/-/g, ':')} ${w.length > 10 ? w.slice(11, 16) : '12:00'}:00`;
+    const t = pdlTime(p), ex = {}, gps = {};
+    if (t) ex[px.ExifIFD.DateTimeOriginal] = `${t.slice(0, 10).replace(/-/g, ':')} ${t.length > 10 ? t.slice(11, 19) : '12:00:00'}`;
     if (p.lat != null) {
       const dms = (v) => { v = Math.abs(v); const d = Math.floor(v), m = Math.floor((v - d) * 60), s = Math.round(((v - d) * 60 - m) * 60 * 100); return [[d, 1], [m, 1], [s, 100]]; };
       Object.assign(gps, { [px.GPSIFD.GPSLatitudeRef]: p.lat < 0 ? 'S' : 'N', [px.GPSIFD.GPSLatitude]: dms(p.lat), [px.GPSIFD.GPSLongitudeRef]: p.lng < 0 ? 'W' : 'E', [px.GPSIFD.GPSLongitude]: dms(p.lng) });
     }
+    if (p.elev != null) Object.assign(gps, { [px.GPSIFD.GPSAltitudeRef]: p.elev < 0 ? 1 : 0, [px.GPSIFD.GPSAltitude]: [Math.round(Math.abs(p.elev) * 10), 10] });
+    if (p.head != null) Object.assign(gps, { [px.GPSIFD.GPSImgDirectionRef]: 'T', [px.GPSIFD.GPSImgDirection]: [Math.round(p.head * 100), 100] });
     return px.insert(px.dump({ '0th': { [px.ImageIFD.Software]: 'Nature Explorer' }, Exif: ex, GPS: gps }), dataUrl);
   } catch { return dataUrl; } // sin conexión la primera vez: se descarga sin EXIF
 }
 async function pdlGo() {
   const p = S.pdl;
   if (!p?.img || p.busy) return;
-  const o = pdlOpts(), name = photoName(p.when);
+  const o = pdlOpts(), name = photoName(pdlTime(p));
   let out = p.blob;
-  if (o.on && pdlLines(p, o).length) {
+  if (o.on) {
     p.busy = true;
     const b = $('[data-act="pdl-go"]'); if (b) { b.disabled = true; b.textContent = 'Preparando…'; }
     try {
@@ -2803,8 +2926,35 @@ async function recPhotoDl(o) {
   const hi = await phHiBlob(o.phHi);
   let blob = hi;
   if (!blob && o.userPhoto) try { blob = await (await fetch(o.userPhoto)).blob(); } catch { blob = null; }
-  openPhotoDl({ blob, low: !hi, when: o.when || o.date, common: o.taxonId ? o.common : '', sci: o.taxonId ? o.sci : '', lat: o.lat, lng: o.lng, place: o.place });
+  openPhotoDl({ blob, low: !hi, when: o.when || o.date, shot: o.shot, head: o.head, alt: o.alt, common: o.taxonId ? o.common : '', sci: o.taxonId ? o.sci : '', lat: o.lat, lng: o.lng, place: o.place });
 }
+
+/* ---------- brújula y altitud al tomar la foto ---------- */
+// Rumbo hacia donde mira la cámara trasera (grados desde el norte), con el teléfono vertical o inclinado.
+let headV = null, headAt = 0, headOn = false;
+function headFrom(e) {
+  if (e.webkitCompassHeading != null && e.webkitCompassHeading >= 0) return e.webkitCompassHeading;
+  if (e.alpha == null || (!e.absolute && e.type !== 'deviceorientationabsolute')) return null;
+  const r = Math.PI / 180, a = e.alpha * r, b = (e.beta || 0) * r, g = (e.gamma || 0) * r;
+  const ca = Math.cos(a), sa = Math.sin(a), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
+  const vx = -(ca * sg + sa * sb * cg), vy = -(sa * sg - ca * sb * cg);
+  const h = Math.hypot(vx, vy) < 0.3 ? 360 - e.alpha : Math.atan2(vx, vy) / r;
+  return ((h % 360) + 360) % 360;
+}
+function onHead(e) { const h = headFrom(e); if (h != null && Number.isFinite(h)) { headV = h; headAt = Date.now(); } }
+function headStart() {
+  if (headOn) return;
+  headOn = true;
+  const go = () => { window.addEventListener('deviceorientationabsolute', onHead); window.addEventListener('deviceorientation', onHead); };
+  // iPhone pide permiso, y solo desde un toque.
+  if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().then((s) => { if (s === 'granted' && headOn) go(); }).catch(() => {});
+  else go();
+}
+function headStop() { headOn = false; window.removeEventListener('deviceorientationabsolute', onHead); window.removeEventListener('deviceorientation', onHead); }
+const headNow = () => (headV != null && Date.now() - headAt < 3000 ? Math.round(headV) : null);
+const altNow = () => (S.gps?.alt != null && Date.now() - (S.gps.altAt || 0) < 120000 ? Math.round(S.gps.alt) : null);
+function localNowS() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 19); }
+const photoInfo = (p) => ({ shot: p?.shot || undefined, head: p?.head ?? undefined, alt: p?.alt ?? undefined });
 
 /* ---------- mis registros ---------- */
 // Lista de tus nuevos registros: filtros, orden, selección para eliminar o exportar, e identificación con IA.
@@ -3994,6 +4144,7 @@ document.addEventListener('click', async (e) => {
     refreshMis(); return;
   }
   if (d.pdlMode) { pdlSet('on', d.pdlMode === '1'); return; }
+  if (d.pdlMv) { const [k, v] = d.pdlMv.split(':'); pdlMove(k, +v); return; }
   if (d.mrAct) {
     const [a, uid] = d.mrAct.split(/:(.*)/s), o = S.collection.find((c) => c.uid === uid);
     if (!o) return;
@@ -4219,6 +4370,7 @@ function onGps(w) {
   if (settings.demo) return;
   const c = w.coords, acc = Math.round(c.accuracy || 999);
   S.gps.at = Date.now(); S.gps.acc = acc;
+  if (c.altitude != null && Number.isFinite(c.altitude)) { S.gps.alt = c.altitude; S.gps.altAt = Date.now(); }
   if (acc > 150) { setGps('impreciso'); return; }
   const f = kalman(c.latitude, c.longitude, acc, w.timestamp || Date.now());
   const st = acc <= Math.max(30, settings.capture) ? 'ok' : 'impreciso';
