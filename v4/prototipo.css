@@ -1031,3 +1031,65 @@ body.is-offline .map-title span:not(.logo-leaf){color:#B23A2E;font-weight:800}
 [data-gz="0"] .pin .got-lbl{display:none}
 [data-gz="2"] .pin .got-lbl{font-size:9.5px;padding:1px 6px}
 [data-gz="3"] .pin .got-lbl{font-size:11px;padding:2px 7px}
+
+/* Aro de proximidad (reemplaza la píldora del radar): aro verde oscuro con 12 segmentos que se iluminan según la
+   distancia (--p de 0 a 1), foto de la planta al centro y «Capturar» cuando está al alcance. */
+.radar.prox{height:auto;gap:8px;padding:4px 6px 4px 4px;background:#fff;color:var(--ink);border:2px solid var(--edge);box-shadow:0 6px 18px rgba(18,38,26,.22);max-width:calc(100% - 96px);animation:none;transition:border-color .3s,box-shadow .3s}
+.prox-ring{position:relative;flex-shrink:0;width:52px;height:52px;padding:0;border:none;border-radius:50%;background:none;cursor:pointer}
+.prox-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);overflow:visible;filter:drop-shadow(0 0 calc(var(--p,0) * 7px) rgba(110,224,143,calc(var(--p,0) * .9)));transition:filter .35s ease}
+.prox-ring circle{fill:none;stroke-width:5;stroke-dasharray:7.2 2.8}
+.prox-ring .trk{stroke:#1F4D33}
+.prox-ring .lit{stroke:#6EE08F;transition:stroke .3s}
+.prox-mk{fill:none;stroke:#fff;stroke-width:9;stroke-dasharray:100 100;stroke-dashoffset:100;transition:stroke-dashoffset .35s ease-out}
+.prox-ph{position:absolute;inset:8px;border-radius:50%;background:#E3F3E8 center/cover no-repeat;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:16px;font-style:normal;transition:transform .3s,filter .3s}
+.prox-txt{display:flex;flex-direction:column;min-width:0;line-height:1.2;padding-right:4px}
+.prox-txt b{font:700 13px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--edge)}
+.prox-txt span{font-size:11.5px;font-weight:600;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prox-cap{flex-shrink:0;height:36px;padding:0 14px;border:none;border-radius:999px;background:var(--g900);color:#fff;font:800 13px var(--display);box-shadow:0 4px 10px rgba(27,107,58,.35);cursor:pointer}
+.prox-cap[hidden]{display:none}
+.prox-cap:disabled{opacity:.75}
+.prox-hint{position:absolute;right:4px;bottom:calc(100% + 8px);padding:4px 10px;border-radius:999px;background:var(--edge);color:#D9FF8A;font:700 11px var(--display);font-style:normal;white-space:nowrap;opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .25s,transform .25s}
+.prox-hint::after{content:'';position:absolute;right:28px;top:100%;border:5px solid transparent;border-top-color:var(--edge)}
+.prox.hint .prox-hint{opacity:1;transform:none}
+.prox.s-lejos .prox-ring svg{filter:none}
+.prox.s-lejos .prox-ph{filter:saturate(.6)}
+.prox.s-muy .prox-ring .lit{stroke:#8CF0A6}
+.prox.s-aqui{border-color:var(--g900);box-shadow:0 6px 22px rgba(27,107,58,.45)}
+.prox.s-aqui .prox-ring .lit{stroke:#B8F24A}
+.prox.s-aqui .prox-ring svg{animation:proxPulse 1.1s ease-in-out infinite}
+.prox.s-aqui .prox-cap{animation:proxBtn 1.1s ease-in-out infinite}
+.prox.warn{border-color:#C98A12}
+.prox.warn .prox-txt b{color:#9A6408}
+.prox.err{border-color:var(--coral)}
+.prox.err .prox-txt b{color:#B3402C}
+.prox.err .prox-cap{background:var(--coral)}
+/* Cierre del aro al capturar: el aro gira y se contrae sobre la planta. */
+.prox.closing .prox-ring svg{animation:proxClose .36s cubic-bezier(.5,0,.75,0) forwards}
+.prox.closing .prox-ph{transform:scale(.7);filter:brightness(1.6)}
+.prox.closing .prox-cap{animation:none}
+@keyframes proxPulse{0%,100%{transform:rotate(-90deg) scale(1)}50%{transform:rotate(-90deg) scale(1.09);filter:drop-shadow(0 0 10px rgba(184,242,74,.95))}}
+@keyframes proxBtn{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+@keyframes proxClose{0%{transform:rotate(-90deg) scale(1)}100%{transform:rotate(200deg) scale(.42);filter:drop-shadow(0 0 14px rgba(230,255,170,1))}}
+/* Destello verde breve sobre el mapa al confirmar la captura. */
+#cap-flash{position:absolute;inset:0;z-index:690;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 70%,rgba(214,255,160,.85),rgba(110,224,143,.45) 40%,rgba(27,107,58,0) 75%)}
+#cap-flash.on{animation:capFlash .45s ease-out}
+@keyframes capFlash{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+/* Ficha flotante de descubrimiento: sube desde abajo sobre el mapa. */
+#disc{position:absolute;left:12px;right:12px;bottom:12px;z-index:800;pointer-events:none}
+#disc[hidden]{display:none}
+.disc-card{position:relative;pointer-events:auto;background:#fff;border:2px solid var(--edge);border-radius:22px;overflow:hidden;box-shadow:0 14px 36px rgba(18,38,26,.35);transform:translateY(calc(100% + 24px));opacity:0;transition:transform .34s cubic-bezier(.2,.9,.3,1.1),opacity .25s;max-width:420px;margin:0 auto}
+#disc.on .disc-card{transform:none;opacity:1}
+.disc-x{position:absolute;top:8px;right:8px;z-index:2;width:34px;height:34px;border-radius:50%;border:none;background:rgba(255,255,255,.92);color:var(--edge);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer}
+.disc-x svg{width:18px;height:18px}
+.disc-ph{position:relative;height:150px;background:#E3F3E8 center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:44px}
+.disc-ok{position:absolute;left:10px;bottom:10px;display:flex;align-items:center;gap:5px;padding:5px 11px 5px 8px;border-radius:999px;background:var(--g900);color:#fff;font:800 13px var(--display);box-shadow:0 3px 10px rgba(0,0,0,.3)}
+.disc-ok svg{width:16px;height:16px;stroke:#B8F24A;stroke-width:3}
+.disc-body{display:flex;flex-direction:column;gap:3px;padding:12px 14px 14px}
+.disc-common{font:700 20px/1.2 var(--display);color:var(--edge)}
+.disc-sci{font-size:15px;font-style:italic;color:var(--ink2)}
+.disc-fam{font-size:13px;color:var(--ink2);margin-top:2px}
+.disc-fam b{color:var(--g900)}
+.disc-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.disc-acts .btn{height:44px;font-size:14px;padding:0 8px}
+.disc-acts .btn svg{width:18px;height:18px}
+@media (prefers-reduced-motion:reduce){.prox.s-aqui .prox-ring svg,.prox.s-aqui .prox-cap,.prox.closing .prox-ring svg{animation:none}.disc-card{transition:none}}

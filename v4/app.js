@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.34';
+const APP_VERSION = '1.0.35';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -137,7 +137,7 @@ const thumb = (url, cls = '') => `<div class="thumb ${cls}" style="${url ? `back
 
 /* ---------- estado ---------- */
 // La v4 usa claves propias (nx4.*) para no mezclar datos con las otras versiones en el mismo dominio.
-const settings = Object.assign({ demo: true, lat: DEMO.lat, lng: DEMO.lng, label: DEMO.label, radius: 5, capture: 50, token: '', avatar: '🧑', sound: true, tabsHidden: false, recentN: 3 }, ls.get('nx4.settings', {}));
+const settings = Object.assign({ demo: true, lat: DEMO.lat, lng: DEMO.lng, label: DEMO.label, radius: 5, capture: 50, approach: 250, token: '', avatar: '🧑', sound: true, tabsHidden: false, recentN: 3 }, ls.get('nx4.settings', {}));
 // Especies recientes que se muestran en Nuevo registro: entre 3 y 6 (por defecto 3).
 const RECENT_MIN = 3, RECENT_MAX = 6;
 const recentN = () => Math.min(RECENT_MAX, Math.max(RECENT_MIN, Math.round(Number(settings.recentN)) || RECENT_MIN));
@@ -546,8 +546,8 @@ function movePlayer(lat, lng, final) {
   S.pos = { lat, lng };
   if (userMarker && !final) userMarker.setLatLng([lat, lng]);
   if (userMarker && final) userMarker.setLatLng([lat, lng]);
-  if (S.selected) renderNear();
   radarCheck(false);
+  if (S.selected) renderNear();
   if (!final) return;
   if (dist(S.pos, S.area) > S.radius * 1000 * 0.4) {
     S.posLabel = settings.demo ? `${lat.toFixed(4)}, ${lng.toFixed(4)}` : S.posLabel;
@@ -557,14 +557,6 @@ function movePlayer(lat, lng, final) {
   }
   saveSettings();
 }
-/* Radar: avisa con sonido y color cuando te acercas a una planta. */
-const BANDS = [
-  { id: 'aqui', max: () => settings.capture, label: 'Aquí · puedes capturarla', icon: '◉', bg: '#1F6B48', fg: '#fff' },
-  { id: 'ardiendo', max: () => 100, label: 'A pocos metros', icon: '●', bg: '#E07A5F', fg: '#fff' },
-  { id: 'caliente', max: () => 200, label: 'Muy cerca', icon: '●', bg: '#F2C14E', fg: '#18261F' },
-  { id: 'tibio', max: () => 400, label: 'Cerca', icon: '●', bg: '#E1F2E8', fg: '#18261F' },
-  { id: 'frio', max: () => Infinity, label: 'Lejos', icon: '○', bg: '#FFFFFF', fg: '#18261F' }
-];
 // Especies ya capturadas (por su id de iNaturalist): en el mapa se marcan y no se pueden volver a capturar
 // hasta que se elimine su captura.
 const capturedIds = () => new Set(S.collection.filter((c) => c.kind === 'captura' && c.taxonId).map((c) => c.taxonId));
@@ -591,28 +583,154 @@ function nearestPoint() {
   }
   return best;
 }
+/* Aro de proximidad: avisa con luz, sonido y vibración al acercarte a una planta y habilita «Capturar».
+   Umbrales (m): «Acercándote» desde settings.approach, «Muy cerca» a un tercio del camino y captura en settings.capture.
+   El aro se llena según la distancia real: vacío en el umbral de aviso y completo en el radio de captura. */
+S.gps = { state: settings.demo ? 'demo' : 'buscando', acc: null, at: 0 };
+const proxT = () => { const C = settings.capture, A = Math.max(settings.approach || 250, C * 2); return { C, A, V: Math.round(C + (A - C) * 0.35) }; };
+const PROX = {
+  lejos: { label: 'Lejos' },
+  cerca: { label: 'Acercándote', sfx: 'tibio', vib: [40] },
+  muy: { label: 'Muy cerca', sfx: 'caliente', vib: [60, 40, 60] },
+  aqui: { label: '¡Al alcance!', sfx: 'aqui', vib: [80, 50, 80, 50, 160] }
+};
+const PROX_ORDER = ['lejos', 'cerca', 'muy', 'aqui'];
+// Para capturar con GPS real, el error de la lectura no puede superar el radio de captura (ni 30 m si el radio es menor).
+const gpsOkFor = () => settings.demo || (S.gps.state === 'ok' && S.gps.acc != null && S.gps.acc <= Math.max(30, settings.capture));
+const GPS_WARN = {
+  buscando: () => ['Buscando señal GPS…', 'Espera unos segundos'],
+  impreciso: () => [`GPS impreciso (±${S.gps.acc} m)`, 'Busca cielo abierto para capturar'],
+  perdido: () => ['Sin señal GPS', 'Se usa tu última ubicación'],
+  denegado: () => ['GPS bloqueado', 'Permite la ubicación en el navegador']
+};
 function radarCheck(silent) {
   const el = $('#radar');
-  const n = S.loading ? null : nearestPoint();
-  if (!n) { el.hidden = true; return; }
-  const bi = BANDS.findIndex((b) => n.d <= b.max());
-  const b = BANDS[bi];
-  S.radarTarget = n.p;
-  el.hidden = false;
-  el.style.setProperty('--rbg', b.bg);
-  el.style.setProperty('--rfg', b.fg);
-  el.classList.toggle('hot', bi <= 1);
-  el.setAttribute('aria-label', `Radar: ${b.label}. ${n.p.sp.common || n.p.sp.sci} a ${fmtDist(n.d)}. Toca para verla.`);
-  el.innerHTML = `<span class="dot">${b.icon}</span><span>${b.label} · ${esc(n.p.sp.common || n.p.sp.sci)} a ${fmtDist(n.d)}</span>`;
-  const prev = BANDS.findIndex((x) => x.id === S.band);
-  if (!silent && S.band && bi < prev && b.id !== 'frio') {
-    sfx(b.id);
-    vibrate(b.id === 'aqui' ? [80, 50, 80, 50, 160] : b.id === 'ardiendo' ? [60, 40, 60] : [40]);
-  }
-  S.band = b.id;
+  const selOk = S.selected?.sp && !isCaptured(S.selected.sp);
+  const n = S.loading ? null : selOk ? { p: S.selected, d: dist(S.pos, S.selected) } : nearestPoint();
+  if (!n) { el.hidden = true; S.prox = null; S.band = null; placeFloating(); return; }
+  const { C, A, V } = proxT();
+  const prev = S.prox?.p === n.p ? S.prox : null;
+  if (S.capErr && S.capErr !== n.p) S.capErr = null;
+  // Histéresis: una vez al alcance, sigue así hasta alejarse un poco más allá del radio (el GPS oscila unos metros).
+  const inside = n.d <= C || (prev?.state === 'aqui' && n.d <= C + Math.max(5, C * 0.2));
+  // Con GPS real se piden dos lecturas precisas seguidas dentro del radio antes de habilitar «Capturar».
+  const okNow = gpsOkFor(), fixN = S.gps.n || 0;
+  const inFix = inside && okNow ? (prev?.inFix ?? fixN) : null;
+  const ready = inside && okNow && (settings.demo || fixN - inFix >= 1);
+  const state = ready ? 'aqui' : n.d <= V ? 'muy' : n.d <= A ? 'cerca' : 'lejos';
+  const pr = ready ? 1 : Math.min(0.96, Math.max(0, (A - n.d) / (A - C)));
+  S.prox = { p: n.p, d: n.d, state, inFix, pr };
+  const rank = PROX_ORDER.indexOf(state), prevRank = PROX_ORDER.indexOf(S.band);
+  if (!silent && S.band && rank > prevRank && PROX[state].sfx) { sfx(PROX[state].sfx); vibrate(PROX[state].vib); }
+  const fresh = state === 'aqui' && S.band !== 'aqui';
+  S.band = state;
+  renderProx(el, fresh);
   document.querySelectorAll('.pm.hot').forEach((x) => x.classList.remove('hot'));
-  if (bi <= 1) markerFor(n.p)?.getElement()?.querySelector('.pm')?.classList.add('hot');
+  if (rank >= 2) markerFor(n.p)?.getElement()?.querySelector('.pm')?.classList.add('hot');
   placeFloating();
+}
+function renderProx(el, fresh) {
+  const x = S.prox, sp = x.p.sp;
+  if (!el.firstElementChild) {
+    el.innerHTML = `<button class="prox-ring" data-act="prox-go"><svg viewBox="0 0 56 56" aria-hidden="true"><defs><mask id="prox-m"><circle class="prox-mk" cx="28" cy="28" r="24" pathLength="100"/></mask></defs><circle class="trk" cx="28" cy="28" r="24" pathLength="120"/><circle class="lit" cx="28" cy="28" r="24" pathLength="120" mask="url(#prox-m)"/></svg><i class="prox-ph"></i></button>
+      <div class="prox-txt"><b></b><span></span></div><button class="prox-cap" data-act="prox-capture" hidden>Capturar</button><em class="prox-hint" aria-hidden="true">¡Tócalo para capturarla!</em>`;
+  }
+  const name = sp.common || sp.sci;
+  // Aviso del GPS: «impreciso» solo importa al acercarte; sin señal o bloqueado se avisa siempre.
+  const g = settings.demo ? null : S.gps.state;
+  const warn = g && GPS_WARN[g] && (g !== 'impreciso' || x.state !== 'lejos') ? GPS_WARN[g]() : null;
+  const err = S.capErr && S.capErr === x.p;
+  el.hidden = false;
+  el.className = `radar prox s-${x.state}${warn ? ' warn' : ''}${err ? ' err' : ''}${S.capBusy ? ' closing' : ''}`;
+  el.style.setProperty('--p', x.pr.toFixed(3));
+  el.querySelector('.prox-mk').style.strokeDashoffset = (100 * (1 - x.pr)).toFixed(1);
+  const ph = el.querySelector('.prox-ph');
+  const bg = sp.photo ? `url("${sp.photo}")` : '';
+  if (ph.dataset.bg !== bg) { ph.dataset.bg = bg; ph.style.backgroundImage = bg; ph.textContent = sp.photo ? '' : '🌿'; }
+  const [t1, t2] = err ? ['No se pudo guardar', 'Libera espacio y reintenta'] : warn || [PROX[x.state].label, `${name} · ${fmtDist(x.d)}`];
+  el.querySelector('.prox-txt b').textContent = t1;
+  el.querySelector('.prox-txt span').textContent = t2;
+  el.querySelector('.prox-ring').setAttribute('aria-label', `${t1}. ${name} a ${fmtDist(x.d)}. Toca para verla en el mapa.`);
+  const b = el.querySelector('.prox-cap');
+  // Si la ficha de la planta está abierta, su propio botón «Capturar» ya está a la vista.
+  const cardSame = S.selected === x.p && $('#near-card').classList.contains('on');
+  const retry = !settings.demo && (g === 'perdido' || g === 'denegado');
+  b.hidden = !(err || retry || (x.state === 'aqui' && !cardSame));
+  b.dataset.act = retry && !err ? 'use-gps' : 'prox-capture';
+  if (!S.capBusy) { b.disabled = false; b.textContent = err ? 'Reintentar' : retry ? 'Reintentar GPS' : 'Capturar'; }
+  if (fresh && !b.hidden) { el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint'); clearTimeout(renderProx.t); renderProx.t = setTimeout(() => el.classList.remove('hint'), 2600); }
+}
+// Captura desde el aro: valida la distancia, cierra el aro con un destello, guarda la captura y muestra la ficha de descubrimiento.
+async function mapCapture() {
+  const x = S.prox;
+  if (!x || S.capBusy) return;
+  const p = x.p, sp = p.sp;
+  if (isCaptured(sp)) { toast('Ya capturaste esta especie.'); radarCheck(true); return; }
+  const d = dist(S.pos, p), C = settings.capture;
+  if (d > C + Math.max(5, C * 0.2)) { toast(`Está a ${fmtDist(d)}. Acércate a ${C} m para capturarla.`); radarCheck(true); return; }
+  if (!gpsOkFor()) { toast('El GPS aún no es preciso. Espera unos segundos a cielo abierto.'); radarCheck(true); return; }
+  S.capBusy = true; S.capErr = null;
+  const el = $('#radar'), b = el.querySelector('.prox-cap');
+  b.disabled = true; b.textContent = 'Capturando…';
+  el.classList.add('closing');
+  sfx('absorb'); vibrate(30);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  await new Promise((r) => setTimeout(r, reduce ? 0 : 360));
+  const fl = $('#cap-flash');
+  if (!reduce) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); }
+  const rr = rarity(sp);
+  const isNew = !S.collection.some((o) => o.taxonId === sp.inatId);
+  const entry = { uid: `c${Date.now()}`, id: sp.id, taxonId: sp.inatId, sci: sp.sci, common: sp.common, photo: sp.photo, status: 'pendiente', date: today(), lat: S.pos.lat, lng: S.pos.lng, kind: 'captura', rarity: rr.id, endemic: sp.endemic, threatened: sp.threatened };
+  let ok = false;
+  try { addToCollection(entry); ok = ls.get('nx4.collection', []).some((o) => o.uid === entry.uid); } catch (e) { console.error(e); }
+  S.capBusy = false;
+  el.classList.remove('closing');
+  if (!ok) {
+    // No quedó guardada: se deshace en memoria para que la especie siga disponible y se pueda reintentar.
+    S.collection = S.collection.filter((o) => o.uid !== entry.uid);
+    syncCaptured(); renderPhotoPins();
+    S.capErr = p;
+    radarCheck(true);
+    sfx('wobble');
+    return;
+  }
+  playCaptureSound();
+  setTimeout(() => addXP(10 + rr.xp + (isNew ? 25 : 0), 'captura'), 900);
+  checkBadges(sp);
+  if (S.selected === p) selectPoint(null);
+  radarCheck(true);
+  openDiscovery(sp, entry, p);
+}
+// Ficha de descubrimiento: sube desde abajo sobre el mapa, solo después de guardar la captura.
+function openDiscovery(sp, entry, p) {
+  const el = $('#disc');
+  S.disc = { sp, entry, p };
+  el.innerHTML = `<div class="disc-card" role="dialog" aria-modal="false" aria-labelledby="disc-name">
+    <button class="disc-x" data-act="disc-close" aria-label="Cerrar">${I.x}</button>
+    <div class="disc-ph" style="${sp.photoM || sp.photo ? `background-image:url('${esc(sp.photoM || sp.photo)}')` : ''}">${sp.photoM || sp.photo ? '' : '<span>🌿</span>'}<span class="disc-ok">${I.check}¡Especie capturada!</span></div>
+    <div class="disc-body">
+      <b class="disc-common" id="disc-name">${esc(sp.common || sp.sci)}</b>
+      <i class="disc-sci">${esc(sp.sci)}</i>
+      <span class="disc-fam">Familia <b id="disc-fam">${esc(sp.family || (sp.inatId ? 'buscando…' : '—'))}</b></span>
+      <div class="disc-acts"><button class="btn" data-act="disc-ficha">Ver ficha completa</button><button class="btn light" data-act="disc-validate">${I.cam}Validar con foto</button></div>
+    </div></div>`;
+  el.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+  if (!sp.family && sp.inatId) {
+    getJSON(`${INAT}/taxa/${sp.inatId}?locale=es`).then((r) => {
+      const fam = (r.results[0]?.ancestors || []).find((a) => a.rank === 'family')?.name;
+      if (fam) sp.family = fam;
+    }).catch(() => {}).finally(() => { const f = $('#disc-fam'); if (f && S.disc?.sp === sp) f.textContent = sp.family || (navigator.onLine ? '—' : 'sin conexión'); });
+  }
+}
+function closeDiscovery(now) {
+  const el = $('#disc');
+  if (el.hidden) return;
+  S.disc = null;
+  el.classList.remove('on');
+  clearTimeout(closeDiscovery.t);
+  if (now) { el.hidden = true; el.innerHTML = ''; return; }
+  closeDiscovery.t = setTimeout(() => { if (!S.disc) { el.hidden = true; el.innerHTML = ''; } }, 320);
 }
 function placeFloating() {
   const sh = $('#sheet').offsetHeight;
@@ -635,6 +753,7 @@ function selectPoint(p) {
     if (S.sheet !== 'min') { S.sheet = 'min'; renderSheet(); }
   }
   renderNear();
+  radarCheck(true);
 }
 // Encaja el círculo del radio en el espacio libre entre la cabecera y el panel inferior.
 function fitRadius(animate) {
@@ -748,7 +867,7 @@ function renderNear() {
   if (!p || S.loading) { el.classList.remove('on'); requestAnimationFrame(placeFloating); return; }
   const d = dist(S.pos, p);
   // En la v2 siempre hay que acercarse: con GPS caminando, en modo prueba arrastrando el avatar.
-  const can = d <= settings.capture;
+  const can = S.prox?.p === p ? S.prox.state === 'aqui' : d <= settings.capture && gpsOkFor();
   const got = isCaptured(p.sp);
   const hint = settings.demo ? `Arrastra tu avatar hasta ${settings.capture} m` : `Camina hasta ${settings.capture} m`;
   el.classList.add('on');
@@ -3103,6 +3222,7 @@ function openSettings() {
     <button class="btn light" data-act="profile"><span class="btn-av">${avHtml()}</span> Cambiar avatar y ver logros</button>
     <div class="field"><label for="rec-n">Especies recientes en Nuevo registro</label><select id="rec-n">${Array.from({ length: RECENT_MAX - RECENT_MIN + 1 }, (_, i) => RECENT_MIN + i).map((k) => `<option value="${k}" ${recentN() === k ? 'selected' : ''}>${k} especies</option>`).join('')}</select><span class="muted" style="font-size:12px">Accesos rápidos para elegir la especie sin buscarla (mínimo ${RECENT_MIN}, máximo ${RECENT_MAX}).</span></div>
     <div class="field"><label for="cap-m">Qué tan cerca debes estar para capturar</label><select id="cap-m">${[20, 50, 100, 250].map((m) => `<option value="${m}" ${settings.capture === m ? 'selected' : ''}>${m} m</option>`).join('')}</select></div>
+    <div class="field"><label for="appr-m">Desde qué distancia se enciende el aro de proximidad</label><select id="appr-m">${[100, 250, 500, 1000].map((m) => `<option value="${m}" ${settings.approach === m ? 'selected' : ''}>${fmtDist(m)}</option>`).join('')}</select><span class="muted" style="font-size:12px">El aro se ilumina al acercarte y se completa en la distancia de captura (si eliges menos del doble de esa distancia, se usa el doble).</span></div>
     <div class="field"><label for="tok">Token de API de iNaturalist (opcional)</label><input id="tok" type="password" autocomplete="off" value="${esc(settings.token)}" placeholder="Activa la identificación visual con IA">
       <span class="muted" style="font-size:12px;line-height:1.5">Obténlo con tu cuenta en <a href="https://www.inaturalist.org/users/api_token" target="_blank" rel="noopener">inaturalist.org/users/api_token</a>. Dura 24 h y solo se guarda en este navegador.</span></div>
     <button class="btn settings-save" data-act="settings-save">${I.check}Guardar ajustes</button>`);
@@ -3818,11 +3938,16 @@ document.addEventListener('click', async (e) => {
     case 'sim': toggleSim(); break;
     case 'sim-photo': simCapturePhoto(); break;
     case 'cap-throw': capThrow(); break;
+    case 'prox-capture': mapCapture(); break;
+    case 'prox-go': { const p = S.prox?.p; if (p) { selectPoint(p); if (map) map.panTo([p.lat, p.lng]); } break; }
+    case 'disc-close': closeDiscovery(); break;
+    case 'disc-ficha': { const sp = S.disc?.sp; closeDiscovery(true); if (sp) location.hash = `#ficha/${encodeURIComponent(sp.id)}`; break; }
+    case 'disc-validate': { const x = S.disc; if (!x) break; closeDiscovery(true); S.capture = { sp: x.sp, step: 'camara', d: dist(S.pos, x.p), uid: x.entry.uid, sim: !!x.p.sim, saved: true }; location.hash = '#captura'; break; }
     case 'ad-close': closeAd(); break;
     case 'cap-retry': if (S.capture?.file) onCapturePhoto(S.capture.file); break;
     case 'use-demo': stopWatch(); settings.demo = true; refreshAvatar(); closeModal(); setPos(DEMO.lat, DEMO.lng, DEMO.label); break;
     case 'use-gps': closeModal(); locate(); break;
-    case 'settings-save': settings.token = $('#tok').value.trim(); settings.capture = Number($('#cap-m').value); settings.recentN = Number($('#rec-n').value); settings.sound = $('#snd').checked; saveSettings(); closeModal(); renderNear(); if (route().name === 'nuevo') renderNuevo(); toast('Ajustes guardados'); break;
+    case 'settings-save': settings.token = $('#tok').value.trim(); settings.capture = Number($('#cap-m').value); settings.approach = Number($('#appr-m').value); settings.recentN = Number($('#rec-n').value); settings.sound = $('#snd').checked; saveSettings(); closeModal(); renderNear(); radarCheck(true); if (route().name === 'nuevo') renderNuevo(); toast('Ajustes guardados'); break;
   }
 });
 document.addEventListener('change', (e) => {
@@ -3844,19 +3969,89 @@ document.addEventListener('change', (e) => {
     e.target.value = '';
   }
 });
-// Con GPS real, el avatar te sigue mientras caminas (watchPosition) y el radar suena al acercarte.
-let watchId = null;
-function stopWatch() { if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; } }
+// Con GPS real, el avatar te sigue mientras caminas (watchPosition) y el aro de proximidad se llena al acercarte.
+// Cada lectura pasa por un filtro de Kalman simple (pondera por la precisión que informa el teléfono), así el avatar
+// y el aro no saltan con las oscilaciones del GPS. Las lecturas peores que 150 m no mueven al avatar.
+// Batería: GPS de alta precisión solo cuando hay una planta cerca; lejos se usa el modo de bajo consumo,
+// y la lectura se pausa mientras la app está en segundo plano.
+let watchId = null, watchHi = null, gpsTimer = null, gpsPaused = false;
+const kf = { lat: null, lng: null, v: 0, t: 0 };
+function kalman(lat, lng, acc, t) {
+  // Tres lecturas seguidas muy lejos del valor filtrado (viaje en vehículo, GPS recién recuperado): se reinicia.
+  const far = kf.lat != null && dist({ lat, lng }, kf) > 4 * acc + 50;
+  kf.jumps = far ? (kf.jumps || 0) + 1 : 0;
+  if (kf.lat == null || t - kf.t > 60000 || kf.jumps >= 3) { Object.assign(kf, { lat, lng, v: acc * acc, t, jumps: 0 }); return kf; }
+  kf.v += (Math.max(0, t - kf.t) / 1000) * 9; // hasta ~3 m/s caminando
+  const k = kf.v / (kf.v + acc * acc);
+  kf.lat += k * (lat - kf.lat); kf.lng += k * (lng - kf.lng); kf.v *= 1 - k; kf.t = t;
+  return kf;
+}
+function setGps(state) {
+  const was = S.gps.state;
+  if (was === state) return;
+  S.gps.state = state;
+  if (was === 'perdido' && state === 'ok') toast('Señal GPS recuperada');
+  if (state === 'perdido') toast('Se perdió la señal GPS. Se usa tu última ubicación.');
+  radarCheck(true);
+}
+function onGps(w) {
+  if (settings.demo) return;
+  const c = w.coords, acc = Math.round(c.accuracy || 999);
+  S.gps.at = Date.now(); S.gps.acc = acc;
+  if (acc > 150) { setGps('impreciso'); return; }
+  const f = kalman(c.latitude, c.longitude, acc, w.timestamp || Date.now());
+  const st = acc <= Math.max(30, settings.capture) ? 'ok' : 'impreciso';
+  if (S.gps.state === 'perdido' && st === 'ok') toast('Señal GPS recuperada');
+  S.gps.state = st;
+  S.gps.n = (S.gps.n || 0) + 1;
+  movePlayer(f.lat, f.lng, true);
+  tuneWatch();
+}
+function onGpsErr(e) {
+  if (settings.demo) return;
+  if (e.code === 1) { stopWatch(); setGps('denegado'); toast('Permiso de ubicación denegado. Actívalo en el navegador para usar el GPS real.'); return; }
+  if (Date.now() - S.gps.at > 20000) setGps('perdido');
+}
+function stopWatch() {
+  if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  watchHi = null; clearInterval(gpsTimer); gpsTimer = null;
+}
+function startWatch(hi) {
+  if (!navigator.geolocation || settings.demo) return;
+  if (watchId != null && watchHi === hi) return;
+  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  watchHi = hi;
+  watchId = navigator.geolocation.watchPosition(onGps, onGpsErr, hi ? { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 } : { enableHighAccuracy: false, maximumAge: 15000, timeout: 30000 });
+  // Sin lecturas por 30 s: se avisa que se perdió la señal (se sigue usando la última ubicación).
+  if (!gpsTimer) gpsTimer = setInterval(() => { if (!settings.demo && S.gps.state !== 'denegado' && Date.now() - S.gps.at > 30000) setGps('perdido'); }, 5000);
+}
+// Alta precisión con una planta a menos del doble del umbral de aviso; vuelve al bajo consumo pasado el triple.
+function tuneWatch() {
+  const d = S.prox?.d ?? Infinity, A = proxT().A;
+  startWatch(watchHi ? d <= A * 3 : d <= A * 2);
+}
+document.addEventListener('visibilitychange', () => {
+  if (settings.demo) return;
+  if (document.hidden) { if (watchId != null) { gpsPaused = true; stopWatch(); } }
+  else if (gpsPaused) { gpsPaused = false; S.gps.at = Date.now(); startWatch(true); }
+});
 function locate() {
   if (!navigator.geolocation) { toast('Este navegador no permite GPS.'); return; }
   toast('Buscando tu ubicación…');
   navigator.geolocation.getCurrentPosition((p) => {
     settings.demo = false;
     refreshAvatar();
-    setPos(p.coords.latitude, p.coords.longitude, `±${Math.round(p.coords.accuracy)} m`);
+    kf.lat = null;
+    const acc = Math.round(p.coords.accuracy || 999);
+    S.gps = { state: acc <= Math.max(30, settings.capture) ? 'ok' : 'impreciso', acc, at: Date.now() };
+    const f = kalman(p.coords.latitude, p.coords.longitude, acc, p.timestamp || Date.now());
+    setPos(f.lat, f.lng, `±${acc} m`);
     stopWatch();
-    watchId = navigator.geolocation.watchPosition((w) => { if (!settings.demo) movePlayer(w.coords.latitude, w.coords.longitude, true); }, () => {}, { enableHighAccuracy: true, maximumAge: 3000 });
-  }, () => toast('No se pudo obtener tu ubicación. Sigues en la ubicación de prueba.'), { enableHighAccuracy: true, timeout: navigator.onLine ? 10000 : 25000 });
+    startWatch(true);
+  }, (e) => {
+    if (e.code === 1) { toast('Permiso de ubicación denegado. Actívalo en el navegador para usar el GPS real.'); if (!settings.demo) setGps('denegado'); }
+    else toast(settings.demo ? 'No se pudo obtener tu ubicación. Sigues en la ubicación de prueba.' : 'No se pudo obtener tu ubicación. Se usa la última conocida.');
+  }, { enableHighAccuracy: true, timeout: navigator.onLine ? 10000 : 25000 });
 }
 $('#btn-locate').addEventListener('click', locate);
 $('#btn-ajustes').addEventListener('click', openSettings);
@@ -3865,7 +4060,6 @@ $('#btn-layers').addEventListener('click', toggleLayer);
 $('#radii').addEventListener('change', (e) => setRadius(e.target.value));
 $('#radii').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = S.radius; e.target.blur(); } });
 $('#radii').addEventListener('focus', (e) => e.target.select());
-$('#radar').addEventListener('click', () => { const p = S.radarTarget; if (p) { selectPoint(p); if (map) map.panTo([p.lat, p.lng]); } });
 $('#btn-here').addEventListener('click', () => {
   const c = map.getCenter();
   stopWatch();
@@ -3877,6 +4071,7 @@ $('#btn-here').addEventListener('click', () => {
   else setPos(c.lat, c.lng, `${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`);
 });
 window.addEventListener('hashchange', show);
+window.addEventListener('hashchange', () => { if (route().name !== 'mapa') closeDiscovery(true); });
 
 renderHud();
 applyTabs();
@@ -3885,3 +4080,5 @@ renderOfflineBadge();
 show();
 phLoad();
 loadArea();
+// Si quedó elegido el GPS real, se retoma la lectura al abrir la app.
+if (!settings.demo) startWatch(true);
