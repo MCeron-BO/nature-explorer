@@ -55,7 +55,7 @@ En los tres primeros niveles se ordena por **Más completados**, **Recientes** o
 ## Tus fotos en el mapa
 
 - El mapa principal marca con un círculo con la foto cada lugar donde tomaste fotos: capturas (borde ámbar) y nuevos registros (borde azul, uno por foto). Al tocarlo muestra la especie, la fecha y el lugar.
-- **Mantener presionado** un punto del mapa (o clic derecho en el computador) lleva el avatar ahí y recarga las especies alrededor. Si estabas con GPS real, pasa a ubicación de prueba; para volver: **Ajustes › GPS real**.
+- **Mantener presionado** un punto del mapa (o clic derecho en el computador) lleva el avatar ahí y recarga las especies alrededor, manteniendo el zoom que tenías (el mapa solo se centra en el punto nuevo, y desde ahí puedes seguir acercándote). Si estabas con GPS real, pasa a ubicación de prueba; para volver: **Ajustes › GPS real**.
 
 ## Modo DEMO y publicidad
 
