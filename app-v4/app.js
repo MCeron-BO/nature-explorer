@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.28';
+const APP_VERSION = '1.0.29';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -1703,8 +1703,7 @@ function drawNuevo() {
     <div class="nv-strip">${n.photos.map((p, i) => `<div class="nv-th"><button class="${i === n.main ? 'on' : ''}" data-nv-main="${i}" aria-label="Foto ${i + 1}${i === n.main ? ' (principal)' : ''}" style="background-image:url('${p.preview}')"></button><button class="nv-del" data-nv-del="${i}" aria-label="Eliminar la foto ${i + 1}">${I.x}</button>${i === n.main ? `<button class="nv-th-gal ${p.savedGal ? 'done' : ''}" data-act="nv-gallery" title="${p.savedGal ? 'Foto guardada en la galería' : 'Guardar en galería'}" aria-label="${p.savedGal ? 'Foto guardada en la galería. Guardar de nuevo' : 'Guardar esta foto en la galería del teléfono'}">${p.savedGal ? I.check : I.dl}</button>` : ''}</div>`).join('')}${n.photos.length < 9 ? '<button class="nv-add" data-act="nv-add-photo"><b>+</b><span>Agregar fotos</span></button>' : ''}</div>
     <div class="nv-modes"><button class="${!later ? 'on' : ''}" data-act="nv-mode-cat">${I.book}Identificar especie</button><button class="${later ? 'on' : ''}" data-act="nv-mode-later">${I.ai}Identificar después</button></div>
     ${ident}
-    ${later ? '' : n.classifying ? '<div class="state" style="padding:8px"><div class="spinner"></div>Comparando con registros de GBIF e iNaturalist…</div>'
-      : r ? `<div class="nv-status" style="--sb:${r.bg};--sf:${r.fg}"><i>${I[r.icon]}</i><span><b>${r.tag}</b>${n.result.status === 'validada' ? `Hay ${nf(n.result.near)} registros de esta especie en un radio de ${S.radius} km.` : n.result.status === 'nuevo_local' ? `No hay registros de esta especie en un radio de ${S.radius} km. ¡Podrías ser la primera persona en registrarla en esta zona!` : r.body}</span></div>` : ''}
+    ${!later && n.classifying ? '<div class="state" style="padding:8px"><div class="spinner"></div>Comparando con registros de GBIF e iNaturalist…</div>' : ''}
     <div class="nv-row ${n.lat == null ? 'need' : ''}">${I.pin}<span class="info"><b id="nv-loc-t">${esc(locT)}</b><span id="nv-loc-s">${esc(locS)}</span></span><button class="chip-btn nv-map-tg" data-act="nv-map-toggle" aria-expanded="${mapOn}">${mapOn ? 'Ocultar mapa' : 'Mostrar mapa'}</button><button class="chip-btn" data-act="${mapOn ? 'nv-map-big' : 'nv-map-edit'}" id="nv-map-big">${mapOn && n.mapBig ? 'Reducir' : 'Editar'}</button></div>
     ${mapOn ? `<div id="nv-map-slot"></div>
     <span class="nv-map-hint">Toca el mapa o arrastra la foto para ajustar la ubicación${n.photos.length > 1 ? '. Cada foto tiene la suya: elige la foto arriba o su número en el mapa.' : '.'}</span>` : ''}
@@ -2467,10 +2466,33 @@ const refreshMis = () => {
 };
 const recSt = (o) => aiNow.has(o.uid) ? '<span class="mr-st ai"><i class="spin-s"></i>IA…</span>'
   : o.taxonId ? `<span class="mr-st ok" title="Identificada">${I.check}${o.idBy === 'ia' && o.conf != null ? `IA ${o.conf}%` : 'Identificada'}</span>` : '<span class="mr-st no">Sin identificar</span>';
-const recRow = (o, sel, open, menu = true) => `<div class="mr-row ${sel.has(o.uid) ? 'on' : ''}"><label class="mr-ck"><input type="checkbox" data-mr-ck="${esc(o.uid)}" ${sel.has(o.uid) ? 'checked' : ''} aria-label="Seleccionar ${esc(recName(o))}"></label>
+const recRow = (o, sel, open, menu = true) => `<div class="mr-row ${sel.has(o.uid) ? 'on' : ''}">${S.selMode ? `<label class="mr-ck"><input type="checkbox" data-mr-ck="${esc(o.uid)}" ${sel.has(o.uid) ? 'checked' : ''} aria-label="Seleccionar ${esc(recName(o))}"></label>` : ''}
     <span class="mr-ph" style="background-image:url('${esc(o.userPhoto || o.photo)}')"></span>
     <div class="info"><div class="l1"><b>${esc(recName(o))}</b>${o.taxonId || aiNow.has(o.uid) || recName(o) !== 'Sin identificar' ? recSt(o) : ''}</div>${o.taxonId && o.common ? `<i class="sci">${esc(o.sci)}</i>` : ''}<span class="l3">${I.cal}${esc(recDate(o))}<em>·</em>${I.pin}<span>${esc(o.place || (o.lat != null ? `${o.lat.toFixed(4)}, ${o.lng.toFixed(4)}` : 'Sin ubicación'))}</span></span></div>
     ${menu ? `<button class="mr-more" data-mr-more="${esc(o.uid)}" aria-label="Opciones de ${esc(recName(o))}">⋮</button>` : ''}${open ? `<button class="mr-open" data-mr-open="${esc(o.uid)}" aria-label="Ver el detalle de ${esc(recName(o))}" title="Ver detalle">${I.right}</button>` : ''}</div>`;
+// Vista de los registros: lista o galería (cuadros como las fotos del teléfono). Se recuerda en el teléfono.
+const recView = () => (settings.recView === 'gal' ? 'gal' : 'list');
+const IC_LIST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>';
+const IC_GRID = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>';
+// Barra de la lista: cantidad, vista Lista/Galería y Seleccionar / Seleccionar todas (o Deseleccionar todas y Cancelar).
+function recToolsHtml(rows, sel, label) {
+  S.recVisible = rows.map((o) => o.uid);
+  const v = recView(), on = !!S.selMode, every = rows.length > 0 && rows.every((o) => sel.has(o.uid));
+  return `<div class="rv-bar"><span class="rv-info">${on ? `<b>${nf(sel.size)} seleccionado${sel.size === 1 ? '' : 's'}</b> de ${nf(rows.length)}` : label}</span>
+    <div class="rv-view" role="group" aria-label="Vista"><button class="${v === 'list' ? 'on' : ''}" data-recview="list" aria-pressed="${v === 'list'}">${IC_LIST}<span>Lista</span></button><button class="${v === 'gal' ? 'on' : ''}" data-recview="gal" aria-pressed="${v === 'gal'}">${IC_GRID}<span>Galería</span></button></div></div>
+    ${rows.length ? `<div class="rv-sel">${on ? `<button class="chip-btn" data-act="sel-all">${every ? 'Deseleccionar todas' : 'Seleccionar todas'}</button><button class="chip-btn rv-cancel" data-act="sel-cancel">Cancelar</button>`
+      : `<button class="chip-btn" data-act="sel-on">${I.check}Seleccionar</button><button class="chip-btn" data-act="sel-all">Seleccionar todas</button>`}${!on && v === 'gal' ? '<span class="rv-tip">o mantén presionada una foto</span>' : ''}</div>` : ''}`;
+}
+// Registros en la vista elegida; en galería, tocar abre el detalle y mantener presionado selecciona (como la galería de Android).
+function recItemsHtml(rows, sel, menu) {
+  if (recView() !== 'gal') return rows.map((o) => recRow(o, sel, true, menu)).join('');
+  return `<div class="rv-gal ${S.selMode ? 'selecting' : ''}">${rows.map((o) => { const img = o.userPhoto || o.photo, on = sel.has(o.uid);
+    return `<button class="rv-g ${on ? 'on' : ''}" data-rg="${esc(o.uid)}" ${S.selMode ? `aria-pressed="${on}"` : ''} aria-label="${esc(recName(o))} · ${esc(recDate(o))}${S.selMode ? '' : '. Mantén presionado para seleccionar'}"><span class="ph" style="${img ? `background-image:url('${esc(img)}')` : ''}">${img ? '' : I.leaf}</span><i class="ck" aria-hidden="true">${I.check}</i><b class="${o.taxonId ? '' : 'no'}">${esc(recName(o))}</b><small>${esc(recDate(o))}</small></button>`; }).join('')}</div>`;
+}
+function recSelToggle(uid, add) {
+  const sel = S.misSel || (S.misSel = new Set());
+  if (add === true || (add == null && !sel.has(uid))) sel.add(uid); else sel.delete(uid);
+}
 // Versión compacta (detalle de especie del herbario): una línea y la cantidad seleccionada en un círculo.
 const recBar = (nSel, compact) => compact ? `<div class="mr-bar mini" role="group" aria-label="Acciones con los seleccionados"><button data-act="mr-del" ${nSel ? '' : 'disabled'} aria-label="Eliminar ${nSel} seleccionado${nSel === 1 ? '' : 's'}">${I.trash}<span>Eliminar</span><em>${nSel}</em></button><i></i><button data-act="mr-exp" ${nSel ? '' : 'disabled'} aria-label="Exportar ${nSel} seleccionado${nSel === 1 ? '' : 's'}">${I.dl}<span>Exportar</span><em>${nSel}</em></button></div>`
   : `<div class="mr-bar"><button data-act="mr-del" ${nSel ? '' : 'disabled'}>${I.trash}<span>Eliminar<small>(${nSel} seleccionado${nSel === 1 ? '' : 's'})</small></span></button><i></i><button data-act="mr-exp" ${nSel ? '' : 'disabled'}>${I.dl}<span>Exportar<small>(${nSel} seleccionado${nSel === 1 ? '' : 's'})</small></span></button></div>`;
@@ -2493,7 +2515,6 @@ function drawMisRegistros() {
   const fOpen = settings.misFOpen !== false;
   const FL = { todas: 'Todas', ident: 'Identificadas', sin: 'Sin identificar' };
   const OL = { rec: 'Recientes', old: 'Más antiguos', dia: 'Por fecha' };
-  const row = (o) => recRow(o, sel, true, false);
   const hint = !pending ? '' : !settings.token ? `<div class="mr-hint">${I.ai}<span>La IA identifica sola tus registros «Sin identificar». Para activarla agrega tu token de iNaturalist en <button data-act="open-settings">Ajustes</button>.</span></div>`
     : !navigator.onLine ? `<div class="mr-hint">${I.ai}<span>Sin conexión: la IA identificará tus registros al volver la señal.</span></div>` : '';
   el.innerHTML = `<header class="head"><div class="title-row"><a href="#mapa" class="icon-btn" aria-label="Volver al mapa">${I.back}</a><div style="flex:1;min-width:0"><h1>Mis Registros</h1><span class="muted" style="font-size:12px">${nf(all.length)} registro${all.length === 1 ? '' : 's'}${pending ? ` · ${nf(pending)} sin identificar` : ''}</span></div></div>${nvTabs('mis')}
@@ -2501,9 +2522,9 @@ function drawMisRegistros() {
     ${fOpen ? `<div class="mr-filters">${Object.entries(FL).map(([id, l]) => `<button class="rad ${f === id ? 'on' : ''}" data-mrf="${id}" aria-pressed="${f === id}">${l}</button>`).join('')}</div>
     <div class="mr-filters hb-filters" role="group" aria-label="Ordenar o filtrar por fecha">${Object.entries(OL).map(([id, l]) => `<button class="rad ${ord === id ? 'on' : ''}" data-misord="${id}" aria-pressed="${ord === id}">${id === 'dia' ? I.cal : ''}${l}</button>`).join('')}</div>
     ${ord === 'dia' ? `<div class="hb-day mis-day"><label>${I.cal}<span>Día</span><input type="date" id="mis-day" value="${esc(day)}" max="${today()}" aria-label="Fecha de los registros"></label>${days.length > 1 ? `<div class="hb-days">${days.slice(0, 12).map((d) => `<button class="${d === day ? 'on' : ''}" data-misday="${d}">${esc(new Date(`${d}T12:00`).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }))}</button>`).join('')}</div>` : ''}</div>` : ''}
-    <div class="mr-tools"><label class="mr-ck"><input type="checkbox" data-mr-all="1" ${rows.length && nSel === rows.length ? 'checked' : ''} aria-label="Seleccionar todos"></label><span>${nf(rows.length)} registro${rows.length === 1 ? '' : 's'} · ${ord === 'old' ? 'más antiguos primero' : ord === 'dia' ? `del ${esc(dayTxt)}` : 'más recientes primero'}</span></div>` : ''}</header>
-    <div class="flow mr">${hint}${rows.length ? rows.map(row).join('') : `<div class="state">${all.length ? (ord === 'dia' && byF.length ? `No hay registros el ${esc(dayTxt)}.` : 'No hay registros con este filtro.') : 'Aún no tienes registros. Toca «Nuevo Registro» para empezar.'}</div>`}
-    ${recBar(nSel)}</div>`;
+    ` : ''}${recToolsHtml(rows, sel, `${nf(rows.length)} registro${rows.length === 1 ? '' : 's'} · ${ord === 'old' ? 'más antiguos primero' : ord === 'dia' ? `del ${esc(dayTxt)}` : 'más recientes primero'}`)}</header>
+    <div class="flow mr">${hint}${rows.length ? recItemsHtml(rows, sel, false) : `<div class="state">${all.length ? (ord === 'dia' && byF.length ? `No hay registros el ${esc(dayTxt)}.` : 'No hay registros con este filtro.') : 'Aún no tienes registros. Toca «Nuevo Registro» para empezar.'}</div>`}
+    ${S.selMode ? recBar(nSel) : ''}</div>`;
   $('#mis-day')?.addEventListener('change', (e) => { if (e.target.value) { S.misDay = e.target.value; S.misSel?.clear(); renderMisRegistros(); } });
   autoIdentify();
   fillPlaces();
@@ -2808,7 +2829,7 @@ function renderHerbSpecies(famName, genName, e) {
   const tm = (o) => o.when || o.date || '';
   const recs = herbRecords().filter((o) => o.taxonId === e.id).sort((a, b) => tm(b).localeCompare(tm(a)));
   const reg = recs.filter((o) => o.kind === 'nuevo'), capt = recs.filter((o) => o.kind !== 'nuevo');
-  if (S.hbTabFor !== e.id) { S.hbTabFor = e.id; S.hbTab = reg.length || !capt.length ? 'reg' : 'cap'; S.hbDay = ''; S.misSel?.clear(); }
+  if (S.hbTabFor !== e.id) { S.hbTabFor = e.id; S.hbTab = reg.length || !capt.length ? 'reg' : 'cap'; S.hbDay = ''; S.misSel?.clear(); S.selMode = false; }
   const tab = S.hbTab, all = tab === 'reg' ? reg : capt;
   // Filtros: más recientes, más antiguos o un día concreto (por defecto, el del registro más reciente).
   const ord = S.hbOrd || 'rec', dayOf = (o) => tm(o).slice(0, 10);
@@ -2820,17 +2841,21 @@ function renderHerbSpecies(famName, genName, e) {
   const sel = S.misSel || (S.misSel = new Set());
   for (const u of [...sel]) if (!rows.some((o) => o.uid === u)) sel.delete(u);
   const tabBtn = (id, l, n) => `<button role="tab" class="${tab === id ? 'on' : ''}" aria-selected="${tab === id}" data-hbtab="${id}">${l} <small>${nf(n)}</small></button>`;
+  const hbTop = el.scrollTop;
   el.innerHTML = `<header class="hb-hero" style="background-image:url('${esc((e.photo || '').replace('square', 'medium') || e.user)}')"><a class="fab round back" href="${back}" aria-label="Volver a ${esc(genName)}">${I.back}</a><div><h1>${esc(e.common || e.sci)}</h1><span>${e.common ? `<i>${esc(e.sci)}</i> · ` : ''}${esc(famName)}</span></div></header>
     <div class="hb-body hb-recs">
       <div class="hb-rec-top"><span>${herbRanged() ? `Registros ${esc(rangeText())}` : 'Todos tus registros de esta especie'}</span><a class="dl-mini" href="#ficha/${e.id}">${I.book}<span>Ver ficha</span></a></div>
       <div class="nv-tabs" role="tablist">${tabBtn('reg', 'Mis registros', reg.length)}${tabBtn('cap', 'Mis capturas', capt.length)}</div>
       ${all.length ? `<div class="mr-filters hb-filters" role="group" aria-label="Filtrar ${tab === 'reg' ? 'registros' : 'capturas'}">${Object.entries(OL).map(([id, l]) => `<button class="rad ${ord === id ? 'on' : ''}" data-hbord="${id}" aria-pressed="${ord === id}">${id === 'dia' ? I.cal : ''}${l}</button>`).join('')}</div>
       ${ord === 'dia' ? `<div class="hb-day"><label>${I.cal}<span>Día</span><input type="date" id="hb-day" value="${esc(day)}" max="${today()}" aria-label="Fecha de los ${tab === 'reg' ? 'registros' : 'capturas'}"></label>${days.length > 1 ? `<div class="hb-days">${days.slice(0, 12).map((d) => `<button class="${d === day ? 'on' : ''}" data-hbday="${d}">${esc(new Date(`${d}T12:00`).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }))}</button>`).join('')}</div>` : ''}</div>` : ''}` : ''}
-      <div class="flow mr">${rows.length ? `<div class="mr-tools"><label class="mr-ck"><input type="checkbox" data-mr-all="1" ${rows.length && sel.size === rows.length ? 'checked' : ''} aria-label="Seleccionar todos"></label><span>${nf(rows.length)} ${tab === 'reg' ? `registro${rows.length === 1 ? '' : 's'}` : `captura${rows.length === 1 ? '' : 's'}`} · ${ord === 'old' ? 'más antiguos primero' : ord === 'dia' ? `del ${esc(dayTxt)}` : 'más recientes primero'}</span></div>${rows.map((o) => recRow(o, sel, true)).join('')}`
+      <div class="flow mr">${rows.length ? `${recToolsHtml(rows, sel, `${nf(rows.length)} ${tab === 'reg' ? `registro${rows.length === 1 ? '' : 's'}` : `captura${rows.length === 1 ? '' : 's'}`} · ${ord === 'old' ? 'más antiguos primero' : ord === 'dia' ? `del ${esc(dayTxt)}` : 'más recientes primero'}`)}${recItemsHtml(rows, sel, true)}`
         : `<div class="state">${!all.length ? (tab === 'reg' ? 'No tienes nuevos registros de esta especie.' : 'No has capturado esta especie en el mapa.') : `No tienes ${tab === 'reg' ? 'registros' : 'capturas'} de esta especie el ${esc(dayTxt)}.`}</div>`}
-      ${recBar(sel.size, true)}</div></div>`;
+      ${S.selMode ? recBar(sel.size, true) : ''}</div></div>`;
   $('#hb-day')?.addEventListener('change', (ev) => { if (ev.target.value) { S.hbDay = ev.target.value; S.misSel?.clear(); renderHerbario(route().arg); } });
-  el.scrollTop = 0;
+  // Al seleccionar o cambiar la vista se mantiene la posición; al entrar a otra especie o pestaña, arriba.
+  const key = `hb|${e.id}|${tab}`;
+  el.scrollTop = el.dataset.vk === key ? hbTop : 0;
+  el.dataset.vk = key;
 }
 function renderHerbario(arg) {
   const el = $('#s-herbario');
@@ -3478,6 +3503,7 @@ function show() {
   $('#tabs-show').hidden = full || !settings.tabsHidden;
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('full', full));
   if (name !== 'mapa') hideMapSearch();
+  if (name !== S.lastRoute) S.selMode = false;
   // Volver del detalle de un registro a Mis Registros.
   if (name === 'nuevo' && arg === 'mis') {
     if (S.nuevo?.edit) S.nuevo = null;
@@ -3503,6 +3529,19 @@ function show() {
 }
 
 /* ---------- eventos ---------- */
+// Galería de registros: mantener presionada una foto la selecciona (y activa la selección).
+let rgT = null, rgXY = null, rgFired = false;
+document.addEventListener('pointerdown', (e) => {
+  const g = e.target.closest?.('[data-rg]');
+  if (!g) return;
+  rgXY = [e.clientX, e.clientY];
+  clearTimeout(rgT);
+  rgT = setTimeout(() => { rgT = null; rgFired = true; S.rgLongUid = g.dataset.rg; S.selMode = true; recSelToggle(g.dataset.rg, true); vibrate(30); refreshMis(); }, 480);
+});
+document.addEventListener('pointermove', (e) => { if (rgT && rgXY && Math.hypot(e.clientX - rgXY[0], e.clientY - rgXY[1]) > 10) { clearTimeout(rgT); rgT = null; } });
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { clearTimeout(rgT); rgT = null; if (rgFired) { rgFired = false; S.rgUpAt = Date.now(); } });
+document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('[data-rg]')) e.preventDefault(); });
+/* eventos: clic */
 document.addEventListener('click', async (e) => {
   // Botones de cámara: se usa la cámara dentro de la app (si el navegador lo permite).
   const camL = e.target.closest('label[data-cam]');
@@ -3535,7 +3574,7 @@ document.addEventListener('click', async (e) => {
   if (d.step === 'capturada') playCaptureSound();
   if (d.step) { S.capture.run = (S.capture.run || 0) + 1; S.capture.analyzing = false; S.capture.confirming = false; S.capture.step = d.step; renderCaptura(); return; }
   if (d.pick) { S.capture.pick = Number(d.pick); renderCaptura(); return; }
-  if (d.nvtab) { S.nvTab = d.nvtab; if (d.nvtab === 'nuevo' && S.nuevo?.saved) S.nuevo = null; renderNuevo(); $('#s-nuevo').scrollTop = 0; return; }
+  if (d.nvtab) { S.nvTab = d.nvtab; S.selMode = false; S.misSel?.clear(); if (d.nvtab === 'nuevo' && S.nuevo?.saved) S.nuevo = null; renderNuevo(); $('#s-nuevo').scrollTop = 0; return; }
   if (d.mrf) { S.misF = d.mrf; S.misDay = ''; renderMisRegistros(); return; }
   if (d.misord) { S.misOrd = d.misord; S.misSel?.clear(); renderMisRegistros(); return; }
   if (d.misday) { S.misDay = d.misday; S.misSel?.clear(); renderMisRegistros(); return; }
@@ -3544,6 +3583,14 @@ document.addEventListener('click', async (e) => {
   if (d.hbtab) { S.hbTab = d.hbtab; S.hbDay = ''; S.misSel?.clear(); renderHerbario(route().arg); return; }
   if (d.mrMore) { openRecMenu(d.mrMore); return; }
   if (d.mrOpen) { openRecEdit(d.mrOpen); return; }
+  if (d.recview) { settings.recView = d.recview; saveSettings(); refreshMis(); return; }
+  if (d.rg) {
+    if (S.rgLongUid === d.rg && Date.now() - (S.rgUpAt || 0) < 400) return; // el clic al soltar el toque largo no la desmarca
+    if (!S.selMode) { openRecEdit(d.rg); return; }
+    recSelToggle(d.rg);
+    if (!S.misSel.size) S.selMode = false; // como en la galería de Android: sin seleccionadas termina la selección
+    refreshMis(); return;
+  }
   if (d.mrAct) {
     const [a, uid] = d.mrAct.split(/:(.*)/s), o = S.collection.find((c) => c.uid === uid);
     if (!o) return;
@@ -3676,6 +3723,9 @@ document.addEventListener('click', async (e) => {
     case 'nv-loc-me': currentLoc().then((ll) => { setNvPhotoLoc(ll.lat, ll.lng, 'gps'); refreshNvMap(true); }); break;
     case 'mr-ftoggle': settings.misFOpen = settings.misFOpen === false; saveSettings(); renderMisRegistros(); break;
     case 'mr-del': if (S.misSel?.size) confirmRecDelete([...S.misSel]); break;
+    case 'sel-on': S.selMode = true; refreshMis(); break;
+    case 'sel-cancel': S.selMode = false; S.misSel?.clear(); refreshMis(); break;
+    case 'sel-all': { const vis = S.recVisible || [], sel = S.misSel || (S.misSel = new Set()); const every = S.selMode && vis.length && vis.every((u) => sel.has(u)); vis.forEach((u) => recSelToggle(u, !every)); S.selMode = true; refreshMis(); break; }
     case 'mr-del-ok': { const del = new Set(S.mrDel || []); S.collection = S.collection.filter((c) => !del.has(c.uid)); saveCollection(); S.misSel?.clear(); closeModal(); renderPhotoPins(); refreshMis(); toast(`${del.size} registro${del.size === 1 ? '' : 's'} eliminado${del.size === 1 ? '' : 's'}`); break; }
     case 'mr-exp': if (S.misSel?.size) openModal(`<div class="top"><h2>Exportar ${S.misSel.size} registro${S.misSel.size === 1 ? '' : 's'}</h2><button class="x" data-act="modal-close" aria-label="Cerrar">${I.x}</button></div><div class="two"><button class="btn" data-mr-exp="csv">${I.dl}CSV (Excel)</button><button class="btn light" data-mr-exp="kml">${I.pin}KML (mapa)</button></div><button class="btn outline" data-mr-exp="a40">${I.book}Planilla A-40 (Excel)</button>`); break;
     case 'nv-edit-when': S.nuevo.editWhen = !S.nuevo.editWhen; renderNuevo(); if (S.nuevo.editWhen) nvFocus('#nv-when'); break;
@@ -3705,7 +3755,6 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (e.target.dataset?.mrCk) { const u = e.target.dataset.mrCk; (S.misSel ||= new Set()); e.target.checked ? S.misSel.add(u) : S.misSel.delete(u); refreshMis(); return; }
-  if (e.target.dataset?.mrAll) { const rows = [...document.querySelectorAll('[data-mr-ck]')].map((x) => x.dataset.mrCk); rows.forEach((u) => (e.target.checked ? S.misSel.add(u) : S.misSel.delete(u))); refreshMis(); return; }
   const f = e.target.files?.[0];
   if (!f) return;
   if (e.target.dataset.alImport) { importAliases(f); return; }

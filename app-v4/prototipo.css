@@ -929,3 +929,31 @@ body.is-offline .map-title span:not(.logo-leaf){color:#B23A2E;font-weight:800}
 .nv-chosen .nv-match .chip-btn{flex-shrink:0}
 .nv-sp-keep{align-self:flex-start;margin:6px 2px 2px;font-size:13px;background:none;border:none;color:var(--g900);font-weight:700;text-decoration:underline;padding:4px 0;cursor:pointer}
 .mis-day{margin-top:8px}
+
+/* 1.0.29: vista lista o galería y modo de selección en Mis Registros y Mi Herbario */
+.rv-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-shrink:0}
+.rv-info{font-size:12.5px;color:var(--ink2);font-weight:600;min-width:0}
+.rv-info b{color:var(--g900)}
+.rv-view{display:flex;flex-shrink:0;border:1px solid var(--line2);border-radius:999px;padding:2px;background:#fff}
+.rv-view button{display:flex;align-items:center;gap:4px;height:30px;padding:0 10px;border:none;border-radius:999px;background:none;color:var(--ink2);font-size:12.5px;font-weight:700;cursor:pointer}
+.rv-view button.on{background:var(--g900);color:#fff}
+.rv-view svg{width:15px;height:15px}
+.rv-sel{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap;flex-shrink:0}
+.rv-sel .chip-btn{height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:4px}
+.rv-sel .chip-btn svg{width:14px;height:14px}
+.rv-sel .rv-cancel{background:#fff;border:1px solid var(--line2);color:var(--ink2)}
+.rv-tip{font-size:11.5px;color:var(--ink2)}
+.hb-recs .rv-bar{margin-top:0}
+.rv-gal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px;padding:8px 0 4px;flex-shrink:0}
+.rv-g{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0;padding:0;border:none;background:none;text-align:left;cursor:pointer;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.rv-g .ph{aspect-ratio:1;border-radius:10px;background:#E3F3E8 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--g700);transition:transform .15s ease,border-radius .15s ease;pointer-events:none}
+.rv-g .ph svg{width:28px;height:28px}
+.rv-g b{font-size:12px;line-height:1.25;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.rv-g b.no{color:var(--ink2);font-style:italic}
+.rv-g small{font-size:10.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-g .ck{position:absolute;top:6px;left:6px;width:24px;height:24px;border-radius:999px;border:2px solid #fff;background:rgba(0,0,0,.28);display:none;align-items:center;justify-content:center;color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);pointer-events:none}
+.rv-g .ck svg{width:14px;height:14px;stroke-width:3;opacity:0}
+.rv-gal.selecting .rv-g .ck{display:flex}
+.rv-g.on .ck{background:var(--g700);border-color:#fff}
+.rv-g.on .ck svg{opacity:1}
+.rv-g.on .ph{transform:scale(.86);border-radius:14px;box-shadow:0 0 0 3px var(--g700)}
