@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.32';
+const APP_VERSION = '1.0.33';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -1392,6 +1392,10 @@ function capThrow() {
   if (!stage || reduce) { finish(); return; }
   c.throwing = true;
   if (btn) { btn.disabled = true; btn.textContent = 'Capturando…'; }
+  // Recorridos según el alto real del escenario: la semilla entra desde abajo y cae sobre el círculo de luz.
+  const h = stage.clientHeight;
+  stage.style.setProperty('--toss', `${Math.round(h / 2 + 70)}px`);
+  stage.style.setProperty('--drop', `${Math.round(h / 2 - 72)}px`);
   const at = (ms, fn) => setTimeout(() => { if (S.capture === c && c.throwing) fn(); }, ms);
   stage.classList.add('go', 'throw'); sfx('toss');
   at(620, () => { stage.classList.add('absorb'); sfx('absorb'); vibrate(30); });
@@ -1428,25 +1432,19 @@ function renderCaptura() {
   el.classList.toggle('dark', c.step === 'carta' || c.step === 'capturada');
   const rr = rarity(sp);
   if (c.step === 'carta') {
-    const isNew = !S.collection.some((o) => o.taxonId === sp.inatId && o.uid !== c.uid);
-    const reward = 10 + rr.xp + (isNew ? 25 : 0);
-    el.innerHTML = `<div class="flow" style="gap:14px">
-      <div style="display:flex;align-items:center;justify-content:space-between"><a href="#mapa" class="fab fun round f-white" aria-label="Cerrar">${I.x}</a><span class="chip" style="background:var(--lime);color:var(--edge);border:2px solid var(--edge)">Especie encontrada</span><span style="width:44px"></span></div>
-      <div class="card float" style="--rc:${rr.color}">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 6px 10px">${rarBadge(sp)}${isNew ? '<span class="chip" style="background:var(--sun);color:var(--edge);border:2px solid var(--edge)">Nueva</span>' : ''}</div>
-        <div class="cap-stage ${c.throwing ? 'go' : ''}" id="cap-stage" aria-label="${esc(sp.common || sp.sci)} girando">
-          <i class="cap-glow"></i><i class="cap-ring"></i>
-          <div class="cap-spin"><div class="cap-face" style="background-image:url('${esc(sp.photoM)}')"></div><div class="cap-face cap-back" style="background-image:url('${esc(sp.photoM)}')"></div></div>
-          ${'<i class="cap-spark"></i>'.repeat(6)}
-          <div class="cap-orb" aria-hidden="true"><i></i></div>
-          <div class="cap-burst" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30}deg"></i>`).join('')}</div>
-          <b class="cap-msg">¡Capturada!</b>
-          <span class="attr">${esc(sp.attr)}</span></div>
-        <div style="padding:10px 8px 4px;display:flex;flex-direction:column;gap:2px"><b style="font:700 26px var(--display)">${esc(sp.common || sp.sci)}</b><span class="sci" style="font-size:17px;color:var(--ink2)">${esc(sp.sci)}</span>${sp.family ? `<span class="muted" style="font-size:13px;font-weight:700">Familia ${esc(sp.family)}</span>` : ''}</div>
-        <div class="stats"><div><b>${fmtDist(c.d)}</b><span>Distancia</span></div><div><b>${nf(sp.inatCount + sp.gbifCount)}</b><span>Registros</span></div><div><b>+${reward}</b><span>XP</span></div></div>
-        ${rarityWhy(sp) ? `<div class="why" style="margin:6px 4px 2px">${rarityWhy(sp)}</div>` : ''}
-      </div>
-      <div style="margin-top:auto;display:flex;flex-direction:column;gap:10px;align-items:center"><button class="btn mint cap-throw" data-act="cap-throw" style="height:60px;font-size:20px;letter-spacing:.06em" ${c.throwing ? 'disabled' : ''}>${c.throwing ? 'Capturando…' : 'Capturar'}</button><span style="font-size:13px;color:#BFCFC4;font-weight:700">${c.sim ? `Planta simulada (DEMO) a ${fmtDist(c.d)}` : `Estás a ${fmtDist(c.d)} de un registro real`}</span></div></div>`;
+    // Carta a pantalla completa: solo la planta girando y su nombre, para que la captura se vea entera.
+    el.innerHTML = `<div class="flow cap-carta">
+      <div class="cap-top"><a href="#mapa" class="fab fun round f-white" aria-label="Cerrar">${I.x}</a><span class="chip" style="background:var(--lime);color:var(--edge);border:2px solid var(--edge)">Especie encontrada</span><span style="width:44px"></span></div>
+      <div class="cap-stage ${c.throwing ? 'go' : ''}" id="cap-stage" style="--rc:${rr.color}" aria-label="${esc(sp.common || sp.sci)} girando">
+        <i class="cap-glow"></i><i class="cap-ring"></i>
+        <div class="cap-spin"><div class="cap-face" style="background-image:url('${esc(sp.photoM)}')"></div><div class="cap-face cap-back" style="background-image:url('${esc(sp.photoM)}')"></div></div>
+        ${'<i class="cap-spark"></i>'.repeat(6)}
+        <div class="cap-orb" aria-hidden="true"><i></i></div>
+        <div class="cap-burst" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30}deg"></i>`).join('')}</div>
+        <b class="cap-msg">¡Capturada!</b>
+        <span class="attr">${esc(sp.attr)}</span></div>
+      <b class="cap-name">${esc(sp.common || sp.sci)}</b>
+      <button class="btn mint cap-throw" data-act="cap-throw" ${c.throwing ? 'disabled' : ''}>${c.throwing ? 'Capturando…' : 'Capturar'}</button></div>`;
   } else if (c.step === 'capturada') {
     if (!c.saved) {
       c.saved = true;
