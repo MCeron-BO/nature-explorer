@@ -919,3 +919,13 @@ body.is-offline .map-title span:not(.logo-leaf){color:#B23A2E;font-weight:800}
 .pl-check{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
 .pl-check input{width:20px;height:20px;accent-color:var(--g900)}
 .pl>.btn{flex-shrink:0}
+
+/* 1.0.28: especie seleccionada en Nuevo Registro y filtros de fecha en Mis Registros */
+.nv-chosen{display:flex;flex-direction:column;gap:6px}
+.nv-chosen-k{font-size:12px;font-weight:700;color:var(--ink2)}
+.nv-chosen .nv-match{align-items:center}
+.nv-chosen .nv-match .info{display:flex;flex-direction:column;min-width:0;flex:1}
+.nv-chosen .nv-match .info b{font-size:15px}
+.nv-chosen .nv-match .chip-btn{flex-shrink:0}
+.nv-sp-keep{align-self:flex-start;margin:6px 2px 2px;font-size:13px;background:none;border:none;color:var(--g900);font-weight:700;text-decoration:underline;padding:4px 0;cursor:pointer}
+.mis-day{margin-top:8px}
