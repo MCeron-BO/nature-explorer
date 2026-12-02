@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.33';
+const APP_VERSION = '1.0.34';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -526,6 +526,9 @@ function initMap() {
   map.on('moveend', () => setTimeout(() => $('#crosshair').classList.remove('on'), 900));
   map.on('click', () => { selectPoint(null); hideMapSearch(); });
   map.on('contextmenu', (e) => moveAvatarTo(e.latlng.lat, e.latlng.lng));
+  // La leyenda «Capturada» de los pines crece con el zoom (texto nítido, sin escalar imagen); muy lejos se oculta.
+  const gotZoom = () => { const z = map.getZoom(), c = map.getContainer(); c.dataset.gz = z < 13 ? '0' : z < 15 ? '1' : z < 17 ? '2' : '3'; };
+  map.on('zoomend', gotZoom); gotZoom();
   fitRadius();
   renderPoints();
   renderPhotoPins();
@@ -699,8 +702,8 @@ function renderPoints() {
     const m = L.marker([p.lat, p.lng], {
       // Pin tipo gota con la foto de la especie, como en el prototipo; la punta marca el registro.
       // Si ya la capturaste, el pin queda atenuado y con un check.
-      icon: L.divIcon({ className: '', html: `<div class="pin ${p.sim ? 'sim' : ''} ${g ? 'got' : ''}" style="--rc:${g ? '#8A948F' : r.color}"><div class="pm" style="${img}">${p.sp.photo ? '' : '🌿'}</div>${g ? `<b class="got-tag" aria-hidden="true">${I.check}</b>` : ''}${p.sim ? '<b class="sim-tag">DEMO</b>' : ''}</div>`, iconSize: [40, 48], iconAnchor: [20, 48] }),
-      zIndexOffset: g ? -200 : p.sim ? 1500 : r.stars * 100,
+      icon: L.divIcon({ className: '', html: `<div class="pin ${p.sim ? 'sim' : ''} ${g ? 'got' : ''}" style="--rc:${g ? '#8A948F' : r.color}"><div class="pm" style="${img}">${p.sp.photo ? '' : '🌿'}</div>${g ? `<b class="got-tag" aria-hidden="true">${I.check}</b><span class="got-lbl">Capturada</span>` : ''}${p.sim ? '<b class="sim-tag">DEMO</b>' : ''}</div>`, iconSize: [40, 48], iconAnchor: [20, 48] }),
+      zIndexOffset: g ? 0 : p.sim ? 1500 : r.stars * 100,
       title: `${p.sp.common || p.sp.sci}${g ? ' (capturada)' : ''}`,
       alt: p.sp.common || p.sp.sci,
       keyboard: true

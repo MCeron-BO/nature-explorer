@@ -1025,3 +1025,9 @@ body.is-offline .map-title span:not(.logo-leaf){color:#B23A2E;font-weight:800}
 @keyframes capRay{0%{opacity:1;transform:rotate(var(--a)) translateY(-24px) scaleY(.6)}100%{opacity:0;transform:rotate(var(--a)) translateY(-120px) scaleY(1.2)}}
 @keyframes capMsg{0%{opacity:0;transform:scale(.3)}100%{opacity:1;transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.cap-spin,.cap-glow,.cap-ring,.cap-spark{animation:none}}
+
+/* Leyenda «Capturada» sobre el pin (así no la tapan los pines de más abajo); su tamaño sigue el zoom del mapa (data-gz en el contenedor) */
+.pin .got-lbl{position:absolute;left:50%;bottom:calc(100% + 3px);z-index:2;transform:translateX(-50%);padding:1px 5px;border-radius:999px;background:rgba(255,255,255,.94);color:#1F6B48;font:800 8px/1.25 var(--sans,system-ui,sans-serif);letter-spacing:.02em;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.3);pointer-events:none;-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+[data-gz="0"] .pin .got-lbl{display:none}
+[data-gz="2"] .pin .got-lbl{font-size:9.5px;padding:1px 6px}
+[data-gz="3"] .pin .got-lbl{font-size:11px;padding:2px 7px}
