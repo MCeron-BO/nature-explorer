@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.29';
+const APP_VERSION = '1.0.30';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -636,10 +636,11 @@ function setRadius(km) {
   clearTimeout(radiusT);
   radiusT = setTimeout(loadArea, 650);
 }
-function setPos(lat, lng, label) {
+// keep: mantiene el zoom actual y solo centra el mapa en el punto nuevo (toque largo en el mapa).
+function setPos(lat, lng, label, keep) {
   S.pos = { lat, lng }; S.posLabel = label;
   saveSettings();
-  if (map) { userMarker.setLatLng([lat, lng]); circle.setLatLng([lat, lng]); fitRadius(); drawSelLine(); }
+  if (map) { userMarker.setLatLng([lat, lng]); circle.setLatLng([lat, lng]); if (keep) map.panTo([lat, lng]); else fitRadius(); drawSelLine(); }
   renderRadii();
   loadArea();
 }
@@ -2693,7 +2694,7 @@ function moveAvatarTo(lat, lng) {
   if (wasGps) { stopWatch(); settings.demo = true; refreshAvatar(); }
   selectPoint(null);
   vibrate(30); sfx('pop');
-  setPos(lat, lng, `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+  setPos(lat, lng, `${lat.toFixed(4)}, ${lng.toFixed(4)}`, true);
   toast(wasGps ? 'Avatar movido aquí. Para volver al GPS: Ajustes › GPS real.' : 'Avatar movido aquí');
 }
 
