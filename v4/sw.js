@@ -4,7 +4,7 @@
    - Teselas del mapa y fotos: primero lo guardado (las descarga «Guardar zona» o se guardan al verlas). */
 'use strict';
 // Cambiar VERSION al publicar cambios en la app para que los teléfonos descarguen la versión nueva.
-const VERSION = 'v4-offline-52';
+const VERSION = 'v4-offline-53';
 const SHELL = `nx4-shell-${VERSION}`;
 const API = 'nx4-api';
 const TILES = 'nx4-tiles';
@@ -32,7 +32,7 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
-const isTile = (u) => u.hostname === 'server.arcgisonline.com' || (u.hostname === 'api.gbif.org' && u.pathname.startsWith('/v2/map/'));
+const isTile = (u) => u.hostname === 'server.arcgisonline.com' || u.hostname === 'tiles.openfreemap.org' || (u.hostname === 'api.gbif.org' && u.pathname.startsWith('/v2/map/'));
 const isApi = (u) => u.hostname === 'api.inaturalist.org' || u.hostname === 'api.gbif.org';
 const isImg = (u) => /(^|\.)inaturalist-open-data\.s3\.amazonaws\.com$|^static\.inaturalist\.org$/.test(u.hostname);
 const isFont = (u) => u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com';

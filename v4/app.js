@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.39';
+const APP_VERSION = '1.0.40';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -2757,22 +2757,55 @@ async function pdlAddress(lat, lng) {
 async function pdlElevation(lat, lng) {
   try { const r = await getJSON(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(5)}&longitude=${lng.toFixed(5)}`); const v = r.elevation?.[0]; return Number.isFinite(v) ? v : null; } catch { return null; }
 }
-// Mapa de calles alrededor del punto (cuadrado de 600 px, zoom 16).
-async function pdlMap(lat, lng) {
+// Mapa de calles alrededor del punto, estilo Google Maps: OpenFreeMap (estilo «Liberty», gratis y sin clave)
+// dibujado con MapLibre, que se carga solo al usarlo. Si no se puede (sin WebGL o sin conexión), mapa de calles de Esri.
+let mlP = null;
+function loadMapLibre() {
+  if (window.maplibregl) return Promise.resolve(window.maplibregl);
+  mlP ||= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js';
+    s.onload = () => (window.maplibregl ? res(window.maplibregl) : rej(new Error('maplibre')));
+    s.onerror = () => { mlP = null; rej(new Error('maplibre')); };
+    document.head.appendChild(s);
+  });
+  return mlP;
+}
+async function pdlMapGL(lat, lng) {
+  const ml = await loadMapLibre();
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:-10000px;top:0;width:400px;height:400px;pointer-events:none';
+  document.body.appendChild(box);
+  let map = null;
   try {
-    const z = 16, N = 256 * 2 ** z, R = 300;
-    const x = ((lng + 180) / 360) * N, s = Math.sin((lat * Math.PI) / 180), y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * N;
-    const cv = document.createElement('canvas'); cv.width = cv.height = R * 2;
-    const g = cv.getContext('2d'); g.fillStyle = '#E8EAE6'; g.fillRect(0, 0, R * 2, R * 2);
-    const jobs = [];
-    for (let tx = Math.floor((x - R) / 256); tx <= Math.floor((x + R) / 256); tx++) {
-      for (let ty = Math.floor((y - R) / 256); ty <= Math.floor((y + R) / 256); ty++) {
-        jobs.push(fetch(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${ty}/${tx}`).then((r) => (r.ok ? r.blob() : Promise.reject())).then(createImageBitmap).then((im) => { g.drawImage(im, tx * 256 - (x - R), ty * 256 - (y - R)); im.close?.(); }));
-      }
+    map = new ml.Map({ container: box, style: 'https://tiles.openfreemap.org/styles/liberty', center: [lng, lat], zoom: 15.6, interactive: false, attributionControl: false, preserveDrawingBuffer: true, pixelRatio: 2, fadeDuration: 0 });
+    await new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('mapa')), 15000); map.once('idle', () => { clearTimeout(t); res(); }); });
+    const src = map.getCanvas(), cv = document.createElement('canvas');
+    cv.width = src.width; cv.height = src.height;
+    cv.getContext('2d').drawImage(src, 0, 0);
+    cv.attr = '© OpenFreeMap © OpenStreetMap';
+    return cv;
+  } finally { try { map?.remove(); } catch { /* nada */ } box.remove(); }
+}
+async function pdlMapRaster(lat, lng) {
+  const z = 16, N = 256 * 2 ** z, R = 300;
+  const x = ((lng + 180) / 360) * N, s = Math.sin((lat * Math.PI) / 180), y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * N;
+  const cv = document.createElement('canvas'); cv.width = cv.height = R * 2;
+  const g = cv.getContext('2d'); g.fillStyle = '#E8EAE6'; g.fillRect(0, 0, R * 2, R * 2);
+  const jobs = [];
+  for (let tx = Math.floor((x - R) / 256); tx <= Math.floor((x + R) / 256); tx++) {
+    for (let ty = Math.floor((y - R) / 256); ty <= Math.floor((y + R) / 256); ty++) {
+      jobs.push(fetch(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${ty}/${tx}`).then((r) => (r.ok ? r.blob() : Promise.reject())).then(createImageBitmap).then((im) => { g.drawImage(im, tx * 256 - (x - R), ty * 256 - (y - R)); im.close?.(); }));
     }
-    const res = await Promise.allSettled(jobs);
-    return res.some((r) => r.status === 'fulfilled') ? cv : null;
-  } catch { return null; }
+  }
+  const res = await Promise.allSettled(jobs);
+  if (!res.some((r) => r.status === 'fulfilled')) return null;
+  cv.attr = '© Esri';
+  return cv;
+}
+async function pdlMap(lat, lng) {
+  try { return await pdlMapGL(lat, lng); } catch { /* se usa el mapa de Esri */ }
+  try { return await pdlMapRaster(lat, lng); } catch { return null; }
 }
 // Dibuja la foto y el sello estilo «cámara con datos»: brújula arriba a la izquierda, mapa abajo a la izquierda
 // y el texto alineado a la derecha, abajo.
@@ -2809,38 +2842,59 @@ function pdlDraw(cv, w) {
     const px = mx + S2 / 2, py = my + S2 / 2, pr = S2 * 0.055;
     shadow(true); x.fillStyle = '#D93025'; x.beginPath(); x.arc(px, py - pr * 1.9, pr, Math.PI * 0.85, Math.PI * 2.15); x.lineTo(px, py); x.closePath(); x.fill();
     shadow(false); x.fillStyle = '#8A1C14'; x.beginPath(); x.arc(px, py - pr * 1.9, pr * 0.38, 0, Math.PI * 2); x.fill();
-    x.fillStyle = 'rgba(40,40,40,.75)'; x.font = `500 ${S2 * 0.045}px system-ui, sans-serif`; x.textAlign = 'right'; x.textBaseline = 'bottom'; x.fillText('© Esri', mx + S2 - S2 * 0.02, my + S2 - S2 * 0.01);
+    x.fillStyle = 'rgba(40,40,40,.75)'; x.font = `500 ${S2 * 0.036}px system-ui, sans-serif`; x.textAlign = 'right'; x.textBaseline = 'bottom'; x.fillText(p.mapImg.attr || '', mx + S2 - S2 * 0.02, my + S2 - S2 * 0.01);
     x.restore();
     mapTop = my - m * 0.5; mapRight = mx + S2 + m * 0.6;
   }
-  // Texto en el orden elegido, alineado a la derecha y apilado desde abajo.
-  const lines = [];
+  // Texto en el orden elegido, alineado a la derecha y apilado desde abajo. Lo que no cabe en una línea
+  // sigue en la siguiente (nunca se corta); junto al mapa el ancho disponible es menor.
+  const blocks = [];
   o.order.forEach((k) => {
     if (!o.it[k]) return;
     const v = pdlVal(p, k);
     if (v == null) return;
-    if (k === 'addr') v.forEach((s) => lines.push([{ t: s }]));
-    else lines.push(typeof v === 'string' ? [{ t: v }] : v);
+    if (k === 'addr') v.forEach((t) => blocks.push([{ t }]));
+    else blocks.push(typeof v === 'string' ? [{ t: v }] : v);
   });
-  if (!lines.length) return;
+  if (!blocks.length) return;
   const fs = B * 0.042, lh = fs * 1.22, fam = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', right = W - m;
-  x.save(); shadow(true); x.fillStyle = '#fff'; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
-  lines.forEach((segs, i) => {
-    const base = H - m - lh * (lines.length - 1 - i), top = base - fs;
-    const left = base > mapTop && mapRight ? mapRight : m;
-    const font = (s, z) => `${s.i ? 'italic ' : ''}500 ${z}px ${fam}`;
-    const width = (z) => segs.reduce((a, s) => { x.font = font(s, z); return a + x.measureText(s.t).width; }, 0);
-    let z = fs, ww = width(z);
-    if (ww > right - left) { z = Math.max(fs * 0.7, (fs * (right - left)) / ww); ww = width(z); }
-    let cx = Math.max(left, right - ww);
-    for (const s of segs) {
-      x.font = font(s, z);
-      let t = s.t;
-      while (t.length > 1 && cx + x.measureText(t).width > right) t = `${t.slice(0, -2)}…`;
-      x.fillText(t, cx, base);
-      cx += x.measureText(t).width;
+  const font = (it) => `${it ? 'italic ' : ''}500 ${fs}px ${fam}`;
+  const tw = (t, it) => { x.font = font(it); return x.measureText(t).width; };
+  // Parte un dato en líneas de ancho máximo maxW (por palabras; una palabra más larga que la línea se parte por letras).
+  const wrap = (segs, maxW) => {
+    const words = [];
+    segs.forEach((sg) => String(sg.t).split(/(\s+)/).forEach((w) => { if (w) words.push({ t: w, i: !!sg.i, sp: /^\s+$/.test(w) }); }));
+    const out = []; let cur = [], cw = 0;
+    const push = () => { while (cur.length && cur[cur.length - 1].sp) cw -= tw(cur.pop().t, false); if (cur.length) out.push({ segs: cur, w: cw }); cur = []; cw = 0; };
+    for (const w of words) {
+      if (w.sp && !cur.length) continue;
+      let ww = tw(w.t, w.i);
+      if (cw + ww <= maxW) { cur.push(w); cw += ww; continue; }
+      if (w.sp) { push(); continue; }
+      if (cur.length) push();
+      let t = w.t;
+      while (tw(t, w.i) > maxW && t.length > 1) {
+        let n = t.length - 1;
+        while (n > 1 && tw(t.slice(0, n), w.i) > maxW) n--;
+        cur.push({ t: t.slice(0, n), i: w.i }); cw = tw(t.slice(0, n), w.i); push();
+        t = t.slice(n);
+      }
+      cur.push({ t, i: w.i }); cw = tw(t, w.i);
     }
-    if (top < 0) return;
+    push();
+    return out;
+  };
+  const rows = [];
+  let y = H - m;
+  for (let b = blocks.length - 1; b >= 0; b--) {
+    const left = mapRight && y - fs > mapTop ? mapRight : m;
+    const ls = wrap(blocks[b], right - left);
+    for (let r = ls.length - 1; r >= 0; r--) { rows.push({ ...ls[r], y }); y -= lh; }
+  }
+  x.save(); shadow(true); x.fillStyle = '#fff'; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+  rows.forEach((row) => {
+    let cx = right - row.w;
+    row.segs.forEach((sg) => { x.font = font(sg.i); x.fillText(sg.t, cx, row.y); cx += x.measureText(sg.t).width; });
   });
   x.restore();
 }
