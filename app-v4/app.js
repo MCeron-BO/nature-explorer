@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.36';
+const APP_VERSION = '1.0.37';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -1833,7 +1833,7 @@ function keepScroll(el, key, draw) {
   el.dataset.vk = key;
   if (same) { const f2 = el.querySelector('.flow'); if (f2) f2.scrollTop = t1; el.scrollTop = t2; }
 }
-const nvKey = () => (S.nvTab === 'mis' ? 'mis' : `nv|${S.nuevo?.uid || ''}|${S.nuevo?.plOpen ? 'pl' : ''}|${S.nuevo?.saved ? 's' : ''}|${S.nuevo?.photos?.length ? 1 : 0}`);
+const nvKey = () => (S.nvTab === 'mis' ? 'mis' : `nv|${S.nuevo?.uid || ''}|${S.nuevo?.fcOpen ? 'fc' : ''}|${S.nuevo?.saved ? 's' : ''}|${S.nuevo?.photos?.length ? 1 : 0}`);
 // Lleva a la vista (sin saltos) el control que se acaba de abrir y le da el foco.
 function nvFocus(sel, focus = true) {
   const t = $(sel);
@@ -1846,7 +1846,7 @@ function drawNuevo() {
   const el = $('#s-nuevo');
   if (S.nvTab === 'mis') { renderMisRegistros(); return; }
   const n = nuevoState();
-  if (n.plOpen && !n.saved && n.photos.length) { renderPlanilla(el, n); return; }
+  if (n.fcOpen && !n.saved && (n.photos.length || n.edit)) { renderFormulario(el, n); return; }
   const dirty = !n.saved && n.photos.length > 0;
   const head = n.edit ? `<header class="head"><div class="title-row"><a href="${esc(n.back)}" class="icon-btn" aria-label="Volver sin guardar">${I.back}</a><div style="flex:1;min-width:0"><h1>${n.kind === 'nuevo' ? 'Detalle del registro' : 'Detalle de la captura'}</h1><span class="muted" style="font-size:13px">Si vuelves sin guardar, no se aplican los cambios.</span></div><span class="rf-chip">En tu colección</span></div></header>`
     : `<header class="head"><div class="title-row"><a href="#mapa" class="icon-btn" aria-label="Volver al mapa">${I.back}</a><div style="flex:1;min-width:0"><h1>Nuevo Registro (Flora)</h1><span class="muted" style="font-size:13px">${dirty ? 'Si vuelves sin guardar, se descarta lo ingresado' : 'Fotografía una planta y ayúdanos a conocer la biodiversidad'}</span></div>${dirty ? `<button class="nv-discard" data-act="nv-discard" aria-label="Descartar registro y empezar de nuevo">${I.trash}<span>Descartar</span></button>` : ''}</div>${nvTabs('nuevo')}</header>`;
@@ -1891,7 +1891,7 @@ function drawNuevo() {
     <div class="nv-row">${I.cal}<span class="info"><b>Fecha y hora</b><span>${esc(fmtWhen(n.when))}</span></span><button class="chip-btn" data-act="nv-edit-when">${n.editWhen ? 'Listo' : 'Editar'}</button></div>
     ${n.editWhen ? `<div class="nv-edit-box"><div class="field"><label for="nv-when">Fecha y hora de la observación</label><input id="nv-when" type="datetime-local" value="${esc(n.when)}"></div></div>` : ''}
     <div class="field"><label for="notas">Notas de campo</label><textarea id="notas" rows="2" placeholder="Hábitat, número de individuos, fenología…">${esc(n.notes)}</textarea></div>
-    ${plLinkHtml(n)}
+    ${fcLinkHtml(n)}
     <button class="btn ghost nv-discard-b" data-act="nv-discard">${I.trash}Descartar y empezar de nuevo</button>
     <div class="nv-savebar">${why ? `<span>${why}</span>` : ''}<button class="btn nv-save" data-act="nv-save" ${ready ? '' : 'disabled'}>${I.check}${n.edit ? 'Guardar cambios' : 'Guardar observación'}</button></div></div>`;
   mountNvMap();
@@ -1902,9 +1902,9 @@ function drawNuevo() {
   $('#notas').addEventListener('input', (e) => { n.notes = e.target.value; });
   $('#nv-when')?.addEventListener('change', (e) => { if (e.target.value) n.when = e.target.value; });
 }
-/* ---------- formulario A-40 (planilla de terreno, hoja «Individuos») ---------- */
+/* ---------- planilla A-40 (registros anteriores) ---------- */
 // Campos, listas y cálculos de docs/XPE_A-40_Planilla_Terreno_BNP_Operativa.xlsx (columnas A a X).
-// Se completan desde «Completar Formulario» en el registro y quedan en el registro como `planilla`.
+// Los registros anteriores guardan sus datos en `planilla`; se conservan y siguen saliendo en «Exportar › Planilla A-40».
 const PL_LISTS = {
   especie: ['Prosopis chilensis', 'Porlieria chilensis', 'Otra especie en categoría (indicar en Obs.)'],
   tipoDiam: ['DAP 1,3 m', 'Basal (multivástago)'],
@@ -1970,78 +1970,6 @@ const plHas = (p, ...ks) => ks.every((k) => (p.fields || PL_BASE).includes(k));
 const plOpts = (f) => f.opts || (f.t === 'yesno' ? ['Sí', 'No'] : PL_LISTS[f.o] || []);
 const plOut = (f, v) => f.t === 'num' && !plEmpty(v) && (isNaN(+v) || (f.min != null && +v < f.min) || (f.max != null && +v > f.max));
 const plRangeTxt = (f) => (f.min != null && f.max != null ? `Debe estar entre ${nf(f.min)} y ${nf(f.max)}` : f.min != null ? `Mínimo ${nf(f.min)}` : f.max != null ? `Máximo ${nf(f.max)}` : 'Debe ser un número');
-// La selección de preguntas de este formulario queda como base para los próximos.
-function plRemember(p) { settings.plFields = [...(p.fields || PL_BASE)]; saveSettings(); }
-function plRemove(n, k) {
-  const p = n.pl, f = p && plDef(p, k);
-  if (!f || PL_LOCKED.includes(k)) return;
-  p.fields = (p.fields || PL_BASE).filter((x) => x !== k);
-  delete p[k];
-  plRemember(p); plRedraw(n);
-  toast(`Pregunta «${f.l}» quitada`);
-}
-function plAddField(n, k) {
-  const p = n.pl, f = p && plDef(p, k);
-  if (!f) return;
-  if (!PL_BASE.includes(k) && !(p.custom || []).some((c) => c.k === k)) p.custom = [...(p.custom || []), f];
-  p.fields = [...(p.fields || PL_BASE).filter((x) => x !== k), k];
-  plRemember(p); plRedraw(n);
-  toast(`Pregunta «${f.l}» agregada`);
-}
-function plNewQuestion(n) {
-  const p = n.pl, q = n.plQ || {};
-  const l = String(q.l || '').trim();
-  if (!l) { toast('Escribe la pregunta.'); $('#plq-l')?.focus(); return; }
-  if (plActive(p).some((f) => fold(f.l) === fold(l))) { toast('Ya hay una pregunta con ese nombre en el formulario.'); return; }
-  const f = { k: `c${Date.now().toString(36)}`, l, t: q.t || 'text', sec: q.sec || PL_EXTRA, req: q.req ? 'all' : '', h: String(q.h || '').trim() };
-  if (f.t === 'sel') {
-    f.opts = [...new Set(String(q.o || '').split('\n').map((x) => x.trim()).filter(Boolean))];
-    if (f.opts.length < 2) { toast('Escribe al menos dos opciones, una por línea.'); $('#plq-o')?.focus(); return; }
-  }
-  if (f.t === 'num') {
-    const mn = plEmpty(q.min) ? null : +q.min, mx = plEmpty(q.max) ? null : +q.max;
-    if (mn != null && mx != null && mn > mx) { toast('El mínimo no puede ser mayor que el máximo.'); return; }
-    Object.assign(f, { min: mn, max: mx, step: 'any' });
-  }
-  settings.plCustom = [...(settings.plCustom || []), f];
-  p.custom = [...(p.custom || []), f];
-  p.fields = [...(p.fields || PL_BASE), f.k];
-  n.plQ = null;
-  plRemember(p); plRedraw(n);
-  toast(`Pregunta «${l}» agregada`);
-}
-function plForget(n, k) {
-  settings.plCustom = (settings.plCustom || []).filter((f) => f.k !== k);
-  saveSettings(); plRedraw(n);
-}
-function plResetFields(n) {
-  n.pl.fields = [...PL_BASE];
-  plRemember(n.pl); plRedraw(n);
-  toast('Se restablecieron las preguntas originales de la planilla');
-}
-function plAddHtml(n) {
-  const p = n.pl, on = new Set(p.fields || PL_BASE);
-  const q = n.plQ || (n.plQ = { l: '', t: 'text', o: '', min: '', max: '', sec: PL_EXTRA, req: false, h: '' });
-  const avail = [...PL_F, ...(settings.plCustom || [])].filter((f) => !on.has(f.k));
-  return `<fieldset class="pl-sec pl-add"><legend>Agregar pregunta</legend>
-    ${avail.length ? `<div class="pl-add-k">Preguntas disponibles · toca para agregar</div><div class="pl-avail">${avail.map((f) => `<span class="pl-chip"><button data-pl-add="${f.k}">+ ${esc(f.l)}</button>${PL_BASE.includes(f.k) ? '' : `<button class="x" data-pl-forget="${f.k}" aria-label="Borrar «${esc(f.l)}» de las preguntas guardadas">${I.x}</button>`}</span>`).join('')}</div>` : ''}
-    <div class="pl-add-k">Nueva pregunta</div>
-    <div class="field pl-f"><label for="plq-l">Pregunta</label><input id="plq-l" data-plq="l" value="${esc(q.l)}" placeholder="Ej.: Presencia de regeneración" autocomplete="off"></div>
-    <div class="pl-two"><div class="field pl-f"><label for="plq-t">Tipo de respuesta</label><select id="plq-t" data-plq="t">${Object.entries(PL_TYPES).map(([k, v]) => `<option value="${k}" ${k === q.t ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div class="field pl-f"><label for="plq-sec">Sección</label><select id="plq-sec" data-plq="sec">${[...PL_SEC.map((x) => x[0]), PL_EXTRA].map((x) => `<option ${x === q.sec ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div></div>
-    <div class="field pl-f" id="plq-opts" ${q.t === 'sel' ? '' : 'hidden'}><label for="plq-o">Opciones (una por línea)</label><textarea id="plq-o" data-plq="o" rows="3" placeholder="Alta&#10;Media&#10;Baja">${esc(q.o)}</textarea></div>
-    <div class="pl-two" id="plq-num" ${q.t === 'num' ? '' : 'hidden'}><div class="field pl-f"><label for="plq-min">Mínimo (opcional)</label><input id="plq-min" data-plq="min" type="number" inputmode="decimal" step="any" value="${esc(q.min)}"></div><div class="field pl-f"><label for="plq-max">Máximo (opcional)</label><input id="plq-max" data-plq="max" type="number" inputmode="decimal" step="any" value="${esc(q.max)}"></div></div>
-    <div class="field pl-f"><label for="plq-h">Ayuda (opcional)</label><input id="plq-h" data-plq="h" value="${esc(q.h)}" placeholder="Cómo se mide o qué anotar" autocomplete="off"></div>
-    <label class="pl-check"><input type="checkbox" data-plq="req" ${q.req ? 'checked' : ''}>Obligatoria</label>
-    <button class="btn" data-act="pl-q-add">+ Agregar pregunta</button>
-    <button class="btn ghost" data-act="pl-reset">Restablecer preguntas originales</button>
-  </fieldset>`;
-}
-function plQInput(n, t) {
-  const q = n.plQ || (n.plQ = {});
-  q[t.dataset.plq] = t.type === 'checkbox' ? t.checked : t.value;
-  if (t.dataset.plq === 't') { $('#plq-opts').hidden = q.t !== 'sel'; $('#plq-num').hidden = q.t !== 'num'; }
-}
 // Columnas grises de la planilla (T a X), con las mismas fórmulas.
 function plCalc(p) {
   const cond = !p.parche ? '' : plParcheCond(p.parche) || 'Parche no registrado';
@@ -2058,120 +1986,170 @@ function plCalc(p) {
   const bad = act.filter((f) => plOut(f, p[f.k]));
   return { cond, noB, radio, maduro, fito, miss, bad, sum, completo: !p.id ? '' : miss.length ? 'Falta' : 'Sí' };
 }
-function plNextId(esp, uid) {
-  const pre = PL_PREFIX[PL_LISTS.especie.indexOf(esp)];
-  if (!pre) return '';
-  let max = 0;
-  for (const o of S.collection) {
-    const m = o.uid !== uid && String(o.planilla?.id || '').match(new RegExp(`^${pre}-(\\d+)$`));
-    if (m) max = Math.max(max, +m[1]);
+/* ---------- formulario de campo ---------- */
+// Cada registro guarda sus propias preguntas y respuestas en `form` ({ q: preguntas, a: respuestas }), dentro de S.collection
+// (la misma colección de Mis Registros y Mi Herbario). Una sola plantilla (`settings.fcTemplate`) entrega las preguntas
+// iniciales de los próximos registros: cambiarla no toca las preguntas ni las respuestas de los registros anteriores.
+const FC_DEFAULT = [
+  { k: 'altura', l: 'Altura (m)', t: 'num', req: false },
+  { k: 'sanitario', l: 'Estado sanitario', t: 'sel', req: false, opts: ['Bueno', 'Regular', 'Malo'] }
+];
+const fcCopy = (x) => JSON.parse(JSON.stringify(x));
+const fcTemplate = () => fcCopy(settings.fcTemplate || FC_DEFAULT);
+const fcOpts = (f) => (f.t === 'yesno' ? ['Sí', 'No'] : f.opts || []);
+const fcEmpty = (v) => v === '' || v == null;
+const fcKey = () => `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+// Registros anteriores con la planilla A-40: se muestran sus preguntas y respuestas tal como quedaron (la planilla no se modifica).
+function fcFromPlanilla(p) {
+  const q = plActive(p).map((f) => ({ k: f.k, l: f.l, t: f.t === 'parche' ? 'text' : f.t, req: f.req === 'all', ...(f.t === 'sel' ? { opts: [...plOpts(f)] } : {}) }));
+  const a = {};
+  for (const f of q) if (!fcEmpty(p[f.k])) a[f.k] = String(p[f.k]);
+  return { q, a };
+}
+function fcInit(n) {
+  if (n.fc) return n.fc;
+  const o = n.edit ? S.collection.find((c) => c.uid === n.edit) : null;
+  n.fc = o?.form ? fcCopy(o.form) : o?.planilla ? fcFromPlanilla(o.planilla) : { q: fcTemplate(), a: {} };
+  return n.fc;
+}
+// Deja solo respuestas de preguntas que siguen en el formulario (y opciones que aún existen).
+function fcPrune(q, a) {
+  const r = {};
+  for (const f of q) {
+    const v = a?.[f.k];
+    if (fcEmpty(v)) continue;
+    if ((f.t === 'sel' || f.t === 'yesno') && !fcOpts(f).includes(v)) continue;
+    r[f.k] = v;
   }
-  return `${pre}-${String(max + 1).padStart(3, '0')}`;
+  return r;
 }
-// Mientras no se editen a mano: ID correlativo según la especie, foto = ID y coordenadas UTM desde la ubicación.
-function plAuto(n) {
-  const p = n.pl, a = p.auto || {};
-  if (a.id && plHas(p, 'especie')) p.id = plNextId(p.especie, n.uid);
-  if (a.foto) p.foto = p.id;
-  if (a.xy && n.lat != null) { const u = toUTM(n.lat, n.lng); p.este = String(u.E); p.norte = String(u.N); p.zone = u.zone; }
+// En la ficha de un registro guardado, guardar el formulario lo deja de inmediato en el registro.
+function fcPersist(n) {
+  if (!n.edit) return;
+  const o = S.collection.find((c) => c.uid === n.edit);
+  if (!o) return;
+  o.form = fcCopy(n.fc);
+  if (n.orig) n.orig.form = fcCopy(n.fc);
+  saveCollection();
 }
-function plInit(n) {
-  if (n.pl) return n.pl;
-  const sp = n.mode !== 'later' && n.sel ? n.sel.taxon.name : '';
-  const esp = PL_LISTS.especie.includes(sp) ? sp : sp ? PL_LISTS.especie[2] : '';
-  n.pl = { id: '', fecha: n.when.slice(0, 10), parche: settings.plLastParche || '', especie: esp, este: '', norte: '', altura: '', diam: '', tipoDiam: '', copaNS: '', copaEO: '', repro: '',
-    fFuste: '', fHojas: '', fFlores: '', critica: 'Ninguna', foto: '', alerta: 'No', obs: '', auto: { id: true, foto: true, xy: true } };
-  // Preguntas: las del último formulario (si se quitaron o agregaron), si no las de la planilla.
-  const base = (settings.plFields || PL_BASE).filter((k) => plDef(n.pl, k));
-  n.pl.fields = base.includes('id') ? base : ['id', ...base];
-  n.pl.custom = n.pl.fields.filter((k) => !PL_BASE.includes(k)).map((k) => plDef(n.pl, k));
-  plAuto(n);
-  return n.pl;
+function fcLinkHtml(n) {
+  const f = n.fc || (n.edit && (n.orig?.form || n.orig?.planilla) ? fcInit(n) : null);
+  const tot = f ? f.q.length : 0, done = f ? f.q.filter((q) => !fcEmpty(f.a[q.k])).length : 0;
+  const sub = !done ? 'Datos adicionales de la observación' : `${done} de ${tot} respuesta${tot === 1 ? '' : 's'}`;
+  return `<button class="pl-link ${done ? (done === tot ? 'ok' : 'part') : ''}" data-act="fc-open">${I.book}<span><b>Formulario de campo</b><small>${esc(sub)}</small></span>${I.right}</button>`;
 }
-// Lo que se guarda en el registro: sin los valores automáticos pendientes (el ID ya no cambia).
-const plSave = (n) => { if (!n.pl) return undefined; const { auto, ...r } = n.pl; n.pl.auto = {}; return r; };
-function plLinkHtml(n) {
-  const c = n.pl ? plCalc(n.pl) : null;
-  const sub = !c ? 'Planilla A-40 · datos del individuo' : c.completo === 'Sí' ? `${n.pl.id} · completo` : `${n.pl.id || 'Sin ID'} · falta${c.miss.length === 1 ? '' : 'n'} ${c.miss.length} campo${c.miss.length === 1 ? '' : 's'}`;
-  return `<button class="pl-link ${c ? (c.completo === 'Sí' ? 'ok' : 'part') : ''}" data-act="pl-open">${I.book}<span><b>Completar Formulario</b><small>${esc(sub)}</small></span>${I.right}</button>`;
+function fcInputHtml(f, v) {
+  const a = `id="fc-${esc(f.k)}" data-fca="${esc(f.k)}"`;
+  if (f.t === 'sel' || f.t === 'yesno') return `<select ${a}><option value="">Elegir…</option>${fcOpts(f).map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  if (f.t === 'area') return `<textarea ${a} rows="3">${esc(v)}</textarea>`;
+  return `<input ${a} type="${f.t === 'num' ? 'number' : f.t === 'date' ? 'date' : 'text'}" ${f.t === 'num' ? 'inputmode="decimal" step="any"' : ''} value="${esc(v)}" autocomplete="off">`;
 }
-function plFieldHtml(f, p, c, edit) {
-  const v = p[f.k] ?? '', req = plReq(f, c), id = `pl-${f.k}`;
-  let input;
-  if (f.t === 'sel' || f.t === 'yesno') input = `<select id="${id}" data-pl="${f.k}"><option value="">Elegir…</option>${plOpts(f).map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-  else if (f.t === 'area') input = `<textarea id="${id}" data-pl="${f.k}" rows="2">${esc(v)}</textarea>`;
-  else if (f.t === 'parche') input = `<div class="pl-parche"><input id="${id}" data-pl="parche" list="pl-parches" value="${esc(v)}" autocomplete="off" autocapitalize="characters" placeholder="P-01"><select data-pl="cond" aria-label="Condición del parche"><option value="">Condición…</option>${PL_LISTS.cond.map((o) => `<option ${o === c.cond ? 'selected' : ''}>${o}</option>`).join('')}</select></div><datalist id="pl-parches">${plParches().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
-  else input = `<input id="${id}" data-pl="${f.k}" type="${f.t === 'num' ? 'number' : f.t === 'date' ? 'date' : 'text'}" ${f.t === 'num' ? `inputmode="decimal" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} step="${f.step || 'any'}"` : ''} value="${esc(v)}" autocomplete="off">`;
-  const del = edit ? (PL_LOCKED.includes(f.k) ? `<span class="pl-lock" title="El ID no se puede quitar">${I.lock}</span>` : `<button class="pl-del" data-pl-del="${f.k}" aria-label="Quitar la pregunta «${esc(f.l)}»">${I.trash}</button>`) : '';
-  return `<div class="field pl-f ${req && plEmpty(v) ? 'miss' : ''} ${c.bad.some((b) => b.k === f.k) ? 'bad' : ''}" data-plf="${f.k}">${del}<label for="${id}">${esc(f.l)}${req ? '<i aria-label="obligatorio">*</i>' : ''}</label>${input}${f.t === 'num' ? `<em class="pl-err">${plRangeTxt(f)}</em>` : ''}${f.h ? `<small>${esc(f.h)}</small>` : ''}</div>`;
+function fcCardHtml(f, i, busy) {
+  const extra = f.t === 'sel' ? ` · ${fcOpts(f).length} opciones` : '';
+  return `<div class="fc-card"><div class="fc-ci"><b>${esc(f.l)}</b><span>${PL_TYPES[f.t] || 'Texto corto'}${extra}${f.req ? ' · <em>Obligatoria</em>' : ''}</span></div>
+    <button class="fc-ib" data-fc-ed="${i}" ${busy ? 'disabled' : ''} aria-label="Modificar «${esc(f.l)}»">${I.edit}</button><button class="fc-ib del" data-fc-del="${i}" ${busy ? 'disabled' : ''} aria-label="Eliminar «${esc(f.l)}»">${I.trash}</button></div>`;
 }
-function plCalcHtml(c, p) {
-  const row = (k, v, cls = '') => `<div class="pl-c ${cls}"><span>${k}</span><b>${esc(v || '—')}</b></div>`;
-  const has = (...ks) => plHas(p, ...ks);
-  return (has('parche') ? row('En bosque', c.cond, c.cond === 'Parche no registrado' ? 'warn' : '') : '')
-    + (has('copaNS', 'copaEO') ? row('Radio de copa', c.radio != null ? `${c.radio.toFixed(2).replace('.', ',')} m` : '') : '')
-    + (has('altura', 'diam', 'tipoDiam', 'repro') ? row('Maduro', c.maduro, c.maduro === 'Revisar' ? 'warn' : '') : '')
-    + (has('fFuste', 'fHojas') ? row('Estado fitosanitario', c.fito, ['Incompleto', 'Malo', 'Muy malo'].includes(c.fito) ? 'warn' : '') : '')
-    + row('Completo', c.completo === 'Falta' ? `Falta${c.miss.length === 1 ? '' : 'n'} ${c.miss.length}` : c.completo, c.completo === 'Falta' ? 'warn wide' : c.completo === 'Sí' ? 'ok wide' : 'wide');
+function fcEditorHtml(E) {
+  const d = E.d;
+  return `<div class="fc-card open" id="fc-editor"><b class="fc-ed-t">${E.open === 'new' ? 'Nueva pregunta' : 'Modificar pregunta'}</b>
+    <div class="field"><label for="fcq-l">Nombre de la pregunta</label><input id="fcq-l" data-fcq="l" value="${esc(d.l)}" placeholder="Ej.: Diámetro del tronco (cm)" autocomplete="off"></div>
+    <div class="field"><label for="fcq-t">Tipo de respuesta</label><select id="fcq-t" data-fcq="t">${Object.entries(PL_TYPES).map(([k, v]) => `<option value="${k}" ${k === d.t ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    ${d.t === 'sel' ? `<div class="fc-opts"><span class="fc-k">Opciones de respuesta</span>${d.opts.map((o, i) => `<div class="fc-opt"><input data-fco="${i}" value="${esc(o)}" placeholder="Opción ${i + 1}" aria-label="Opción ${i + 1}" autocomplete="off"><button class="fc-ib del" data-fco-del="${i}" aria-label="Eliminar la opción ${i + 1}">${I.x}</button></div>`).join('')}<button class="chip-btn fc-opt-add" data-act="fc-opt-add">+ Agregar opción</button></div>` : ''}
+    <label class="fc-check"><input type="checkbox" data-fcq="req" ${d.req ? 'checked' : ''}>Obligatoria</label>
+    <div class="two"><button class="btn light" data-act="fc-q-cancel">Cancelar</button><button class="btn" data-act="fc-q-ok">${I.check}Listo</button></div></div>`;
 }
-const plPautaHtml = () => `<details class="pl-pauta"><summary>Ver tarjeta fitosanitaria (Cuadros 7 y 8)</summary><p>Se anota sólo la suma de las anomalías de cada componente: lo normal vale 0.</p>${PL_PAUTA.map(([t, rows]) => `<b>${esc(t)}</b><table>${rows.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>`).join('')}<p><b>Clasificación:</b> Muy bueno 0–1 · Bueno >1–2 · Regular >2–3 · Malo >3–7 · Muy malo >7.</p></details>`;
-function renderPlanilla(el, n) {
-  const p = plInit(n), c = plCalc(p), edit = !!n.plEdit, act = plActive(p);
-  const secs = [...PL_SEC, [PL_EXTRA, [], false]].map(([t, , b]) => [t, act.filter((f) => (f.sec || PL_SEC_OF[f.k] || PL_EXTRA) === t), b]).filter(([, fs, b]) => fs.length && !(b && c.noB));
-  el.innerHTML = `<header class="head"><div class="title-row"><button class="icon-btn" data-act="pl-close" aria-label="Volver al registro">${I.back}</button><div style="flex:1;min-width:0"><h1>Formulario A-40</h1><span class="muted" style="font-size:13px">${edit ? 'Editando las preguntas' : 'Planilla de terreno · * obligatorio'}</span></div><button class="chip-btn pl-edit-btn ${edit ? 'on' : ''}" data-act="pl-edit" aria-pressed="${edit}">${edit ? `${I.check}Listo` : `${I.edit}Preguntas`}</button></div></header>
-  <div class="flow pl ${edit ? 'editing' : ''}">
-    ${edit ? '<div class="pl-note pl-edit-note">Toca la papelera para quitar una pregunta y agrega otras al final. Los cambios se usan en este formulario y quedan como base para los próximos.</div>' : ''}
-    ${c.noB ? '<div class="pl-note">Parche «No bosque»: sólo se registran ID, fecha, parche, especie y coordenadas. No se mide copa, diámetro ni estado sanitario.</div>' : ''}
-    ${secs.map(([t, fs]) => `<fieldset class="pl-sec"><legend>${esc(t)}</legend>${fs.map((f) => plFieldHtml(f, p, c, edit)).join('')}${t === 'Estado fitosanitario' && plHas(p, 'fFuste') ? plPautaHtml() : ''}${t.startsWith('Coordenadas') && p.zone && p.zone !== 19 ? `<div class="pl-note">La ubicación está en la zona UTM ${p.zone}, no en la 19: revisa las coordenadas.</div>` : ''}</fieldset>`).join('')}
-    <div class="pl-alert" id="pl-alert" ${p.alerta && p.alerta !== 'No' ? '' : 'hidden'}>${I.shield}<span><b>Alerta</b>Infórmala hoy mismo a la coordinación de flora.</span></div>
-    ${edit ? plAddHtml(n) : ''}
-    <fieldset class="pl-sec"><legend>Cálculo automático</legend><div class="pl-calc" id="pl-calc" aria-live="polite">${plCalcHtml(c, p)}</div></fieldset>
-    <button class="btn" data-act="pl-close">${I.check}Listo</button>
-    <span class="muted pl-foot">El formulario queda en el registro al tocar «Guardar observación». Las columnas de gabinete (distancia a la obra, pendiente y zona radicular) no se llenan en terreno.</span>
-  </div>`;
-  const flow = el.querySelector('.pl');
-  flow.addEventListener('input', (e) => { if (e.target.dataset.plq) plQInput(n, e.target); else if (e.target.tagName !== 'SELECT') plInput(n, e.target); });
-  flow.addEventListener('change', (e) => { if (e.target.dataset.plq) plQInput(n, e.target); else if (e.target.tagName === 'SELECT' || e.target.dataset.pl === 'parche') plInput(n, e.target, true); });
-}
-// Redibuja el formulario sin perder la posición (cuando cambia qué campos se muestran).
-function plRedraw(n) {
-  const el = $('#s-nuevo'), top = el.querySelector('.pl')?.scrollTop || 0;
-  renderPlanilla(el, n);
-  el.querySelector('.pl').scrollTop = top;
-}
-// Al escribir se actualizan en el lugar las marcas de obligatorio, los rangos y los cálculos.
-function plRefresh(n) {
-  const p = n.pl, c = plCalc(p);
-  for (const f of plActive(p)) {
-    const box = document.querySelector(`[data-plf="${f.k}"]`);
-    if (!box) continue;
-    box.classList.toggle('miss', plReq(f, c) && plEmpty(p[f.k]));
-    box.classList.toggle('bad', c.bad.some((b) => b.k === f.k));
-    const inp = box.querySelector(`[data-pl="${f.k}"]`);
-    if (inp && inp !== document.activeElement && inp.value !== String(p[f.k] ?? '')) inp.value = p[f.k] ?? '';
+function renderFormulario(el, n) {
+  const fc = fcInit(n), E = n.fcE;
+  if (!n.fcA) n.fcA = { ...fc.a };
+  const head = `<header class="head"><div class="title-row"><button class="icon-btn" data-act="${E ? 'fc-edit-cancel' : 'fc-close'}" aria-label="${E ? 'Salir de Editar sin guardar los cambios' : 'Volver al registro'}">${I.back}</button><div style="flex:1;min-width:0"><h1>Formulario de campo</h1><span class="muted" style="font-size:13px">${E ? 'Editando las preguntas' : 'Datos adicionales de la observación'}</span></div>${E ? '' : `<button class="chip-btn fc-edit-btn" data-act="fc-edit">${I.edit}Editar</button>`}</div></header>`;
+  if (!E) {
+    el.innerHTML = `${head}<div class="flow fc">
+      ${fc.q.length ? fc.q.map((f) => `<div class="field fc-f" data-fcf="${esc(f.k)}"><label for="fc-${esc(f.k)}">${esc(f.l)}${f.req ? '<i aria-label="obligatoria">*</i>' : ''}</label>${fcInputHtml(f, n.fcA[f.k] ?? '')}</div>`).join('')
+        : '<div class="state">Este formulario no tiene preguntas. Toca «Editar» para agregarlas.</div>'}
+      ${fc.q.length ? `<button class="btn fc-save" data-act="fc-save">${I.check}Guardar formulario</button><span class="muted fc-foot">Guarda las respuestas solo para esta observación.</span>` : ''}</div>`;
+    const set = (e) => { const k = e.target.dataset.fca; if (k) { n.fcA[k] = e.target.value; e.target.closest('.fc-f')?.classList.remove('miss'); } };
+    el.querySelector('.fc').addEventListener('input', set);
+    el.querySelector('.fc').addEventListener('change', set);
+    return;
   }
-  $('#pl-calc').innerHTML = plCalcHtml(c, p);
-  $('#pl-alert').hidden = !(p.alerta && p.alerta !== 'No');
+  const busy = E.open != null;
+  el.innerHTML = `${head}<div class="flow fc editing">
+    <div class="fc-cards">${E.q.map((f, i) => (E.open === i ? fcEditorHtml(E) : fcCardHtml(f, i, busy))).join('')}${E.open === 'new' ? fcEditorHtml(E) : ''}
+      ${!E.q.length && !busy ? '<div class="state fc-empty">Sin preguntas. Agrega la primera.</div>' : ''}</div>
+    ${busy ? '' : '<button class="btn light fc-add" data-act="fc-q-new">+ Agregar pregunta</button>'}
+    <label class="fc-check fc-apply"><input type="checkbox" id="fc-apply" ${E.apply ? 'checked' : ''}><span>Aplicar este formulario a próximos registros</span></label>
+    <button class="btn ghost fc-clear" data-act="fc-clear" ${busy ? 'disabled' : ''}>${I.trash}Limpiar formulario</button>
+    <div class="fc-bar"><button class="btn light" data-act="fc-edit-cancel">Cancelar</button><button class="btn" data-act="fc-edit-save">${I.check}Guardar cambios</button></div></div>`;
+  const box = el.querySelector('.fc');
+  box.addEventListener('input', (e) => {
+    const t = e.target, d = E.d;
+    if (t.dataset.fcq === 'l' && d) d.l = t.value;
+    else if (t.dataset.fco != null && d) d.opts[+t.dataset.fco] = t.value;
+  });
+  box.addEventListener('change', (e) => {
+    const t = e.target, d = E.d;
+    if (t.id === 'fc-apply') E.apply = t.checked;
+    else if (t.dataset.fcq === 'req' && d) d.req = t.checked;
+    else if (t.dataset.fcq === 't' && d) { d.t = t.value; if (d.t === 'sel' && d.opts.length < 2) d.opts = [...d.opts, '', ''].slice(0, Math.max(2, d.opts.length)); fcRedraw(n); }
+  });
 }
-function plInput(n, t, commit) {
-  const k = t.dataset.pl, p = n.pl;
-  if (!k || !p) return;
-  const a = p.auto || (p.auto = {});
-  if (k === 'cond') {
-    if (!p.parche) { toast('Escribe primero el código del parche.'); t.value = ''; return; }
-    settings.plParches = { ...(settings.plParches || {}), [plKey(p.parche)]: t.value };
-    if (!t.value) delete settings.plParches[plKey(p.parche)];
-    saveSettings(); plRedraw(n); return;
+function fcRedraw(n, focusSel) {
+  const el = $('#s-nuevo'), top = el.querySelector('.fc')?.scrollTop || 0;
+  renderFormulario(el, n);
+  const f = el.querySelector('.fc');
+  if (f) f.scrollTop = top;
+  if (focusSel) { const t = el.querySelector(focusSel); if (t) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'nearest' }); } }
+}
+function fcClose(n) {
+  n.fcOpen = false; n.fcE = null; n.fcA = null;
+  renderNuevo();
+  $('.pl-link')?.scrollIntoView({ block: 'center' });
+}
+function fcSaveAnswers(n) {
+  const fc = n.fc;
+  const miss = fc.q.filter((f) => f.req && fcEmpty(n.fcA[f.k]));
+  document.querySelectorAll('.fc-f').forEach((b) => b.classList.toggle('miss', miss.some((f) => f.k === b.dataset.fcf)));
+  if (miss.length) { toast(`Falta${miss.length === 1 ? '' : 'n'} ${miss.length} respuesta${miss.length === 1 ? '' : 's'} obligatoria${miss.length === 1 ? '' : 's'}.`); document.querySelector('.fc-f.miss')?.scrollIntoView({ block: 'center' }); return; }
+  fc.a = fcPrune(fc.q, n.fcA);
+  fcPersist(n);
+  sfx('pop');
+  toast(n.edit ? 'Formulario guardado en este registro' : 'Formulario guardado: queda en esta observación al guardarla');
+  fcClose(n);
+}
+function fcQuestionOk(n) {
+  const E = n.fcE, d = E.d, l = String(d.l || '').trim();
+  if (!l) { toast('Escribe el nombre de la pregunta.'); $('#fcq-l')?.focus(); return; }
+  if (E.q.some((f, i) => i !== E.open && fold(f.l) === fold(l))) { toast('Ya hay una pregunta con ese nombre.'); return; }
+  const f = { k: d.k || fcKey(), l, t: d.t, req: !!d.req };
+  if (d.t === 'sel') {
+    f.opts = [...new Set(d.opts.map((x) => String(x || '').trim()).filter(Boolean))];
+    if (f.opts.length < 2) { toast('Escribe al menos dos opciones.'); return; }
   }
-  if (k === 'parche') {
-    p.parche = commit ? t.value.trim().toUpperCase() : t.value;
-    if (commit) { t.value = p.parche; if (p.parche) { settings.plLastParche = p.parche; saveSettings(); } plRedraw(n); return; }
-  } else p[k] = t.value;
-  if (k === 'id') { a.id = false; p.id = t.value.toUpperCase(); }
-  if (k === 'foto') a.foto = false;
-  if (k === 'este' || k === 'norte') a.xy = false;
-  if (k === 'id' || k === 'especie') plAuto(n);
-  plRefresh(n);
+  if (E.open === 'new') E.q.push(f); else E.q[E.open] = f;
+  E.open = null; E.d = null;
+  fcRedraw(n);
+}
+function fcEditSave(n) {
+  const E = n.fcE;
+  if (E.open != null) { toast('Primero termina la pregunta abierta con «Listo» o «Cancelar».'); return; }
+  n.fc.q = fcCopy(E.q);
+  n.fc.a = fcPrune(n.fc.q, n.fc.a);
+  n.fcA = fcPrune(n.fc.q, n.fcA);
+  if (E.apply) { settings.fcTemplate = fcCopy(E.q); saveSettings(); }
+  fcPersist(n);
+  n.fcE = null;
+  fcRedraw(n);
+  sfx('pop');
+  toast(E.apply ? 'Cambios guardados. Los próximos registros usarán estas preguntas.' : 'Cambios guardados solo en esta observación.');
+}
+// Mientras se responde, salir sin guardar pide confirmación si se cambió algo.
+function fcBack(n) {
+  const a = n.fcA || {}, b = n.fc?.a || {};
+  const changed = [...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => String(a[k] ?? '') !== String(b[k] ?? ''));
+  if (!changed) { fcClose(n); return; }
+  openModal(`<div class="top"><h2>¿Salir sin guardar?</h2><button class="x" data-act="modal-close" aria-label="Cerrar">${I.x}</button></div>
+    <p style="margin:0;color:var(--ink2);line-height:1.5">Las respuestas que cambiaste no se guardarán. Para guardarlas toca «Guardar formulario».</p>
+    <div class="two"><button class="btn light" data-act="modal-close">Seguir respondiendo</button><button class="btn" data-act="fc-close-ok">Salir sin guardar</button></div>`);
 }
 /* ---------- ficha de un registro guardado ---------- */
 // Especie del registro en el formato que usan los alias.
@@ -2214,7 +2192,7 @@ function renderRecFicha(el, n, { head, main, later, ready, why }) {
     <div class="nv-row">${I.cal}<span class="info"><b>Fecha y hora</b><span>${esc(fmtWhen(n.when))}</span></span><button class="chip-btn" data-act="nv-edit-when">${n.editWhen ? 'Listo' : 'Editar'}</button></div>
     ${n.editWhen ? `<div class="nv-edit-box"><div class="field"><label for="nv-when">Fecha y hora de la observación</label><input id="nv-when" type="datetime-local" value="${esc(n.when)}"></div></div>` : ''}
     <div class="field"><div class="rf-notes-h"><label for="notas">Notas de campo</label><button class="chip-btn" data-act="rf-notes" aria-pressed="${!!n.notesEdit}">${n.notesEdit ? 'Listo' : 'Editar'}</button></div><textarea id="notas" rows="2" placeholder="${n.notesEdit ? 'Hábitat, número de individuos, fenología…' : 'Sin notas · toca «Editar» para escribir'}" ${n.notesEdit ? '' : 'readonly'} class="${n.notesEdit ? '' : 'locked'}">${esc(n.notes)}</textarea></div>
-    ${plLinkHtml(n)}
+    ${fcLinkHtml(n)}
     <div class="rf-up">${o?.inatObs ? `<a class="btn outline done" href="https://www.inaturalist.org/observations/${encodeURIComponent(o.inatObs)}" target="_blank" rel="noopener">${I.check}En iNaturalist${I.ext}</a>` : `<button class="btn outline" data-act="rf-inat" ${up ? 'disabled' : ''}>${up ? '<i class="spin-s"></i>Subiendo…' : `Subir a iNaturalist${I.ext}`}</button>`}</div>
     ${o?.inatObs ? `<span class="muted rf-up-note">Subido a iNaturalist el ${esc(recDate({ when: o.inatAt }))} · observación n.º ${esc(o.inatObs)}</span>` : ''}
     <div class="nv-savebar">${why ? `<span>${why}</span>` : ''}<button class="btn nv-save" data-act="nv-save" ${ready ? '' : 'disabled'}>${I.check}Guardar observación</button></div></div>`;
@@ -2560,7 +2538,7 @@ function openRecEdit(uid) {
   // Desde Mis Registros se vuelve a esa lista (la pantalla es la misma: #nuevo).
   const fromMis = route().name === 'nuevo' && S.nvTab === 'mis';
   if (fromMis && S.nuevo && !S.nuevo.edit && !S.nuevo.saved && S.nuevo.photos.length) toast('Registro descartado: no se guardó.');
-  S.nuevo = { edit: uid, orig: o, kind: o.kind, mapOpen: false, notesEdit: false, pl: o.planilla ? { ...o.planilla, auto: {} } : null, back: fromMis ? '#nuevo/mis' : location.hash || '#herbario', photos: o.userPhoto ? [{ preview: o.userPhoto, orig: true, ...loc }] : [], main: 0,
+  S.nuevo = { edit: uid, orig: o, kind: o.kind, mapOpen: false, notesEdit: false, back: fromMis ? '#nuevo/mis' : location.hash || '#herbario', photos: o.userPhoto ? [{ preview: o.userPhoto, orig: true, ...loc }] : [], main: 0,
     mode: o.taxonId ? 'cat' : 'later', sel, result: null, q: '', catalog: [], notes: o.notes || '', place: o.place || '', uid: o.uid,
     when: o.when || `${o.date || today()}T12:00`, lat: o.lat ?? null, lng: o.lng ?? null };
   S.nvTab = 'nuevo';
@@ -2576,7 +2554,7 @@ function nuevoSaveEdit(stay) {
   // Con la misma foto se conservan las ubicaciones de las demás fotos del registro.
   const same = n.photos.length === 1 && mp.orig;
   const upd = { ...o, userPhoto: !mp ? '' : mp.orig ? o.userPhoto : mp.preview, notes: n.notes, date: n.when.slice(0, 10), when: n.when, lat: n.lat, lng: n.lng, place: n.place || '' };
-  if (n.pl) upd.planilla = plSave(n);
+  if (n.fc) upd.form = fcCopy(n.fc);
   if (!mp) delete upd.ph;
   if (!same) Object.assign(upd, { photos: n.photos.length, photoLocs: n.photos.map((q) => (hasLoc(q) ? [q.lat, q.lng] : null)) });
   else if (o.photoLocs?.length) upd.photoLocs = o.photoLocs.map((q) => (q && o.lat != null && q[0] === o.lat && q[1] === o.lng ? [n.lat, n.lng] : q));
@@ -2599,7 +2577,7 @@ function nuevoSaveEdit(stay) {
 function nuevoSave() {
   if (S.nuevo?.edit) { nuevoSaveEdit(); return; }
   const n = S.nuevo, later = n.mode === 'later' || !n.sel || !n.result;
-  const base = { uid: n.uid, userPhoto: n.photos[n.main].preview, photos: n.photos.length, photoLocs: n.photos.map((p) => (hasLoc(p) ? [p.lat, p.lng] : null)), notes: n.notes, date: n.when.slice(0, 10), when: n.when, lat: n.lat, lng: n.lng, place: n.place || '', kind: 'nuevo', planilla: plSave(n) };
+  const base = { uid: n.uid, userPhoto: n.photos[n.main].preview, photos: n.photos.length, photoLocs: n.photos.map((p) => (hasLoc(p) ? [p.lat, p.lng] : null)), notes: n.notes, date: n.when.slice(0, 10), when: n.when, lat: n.lat, lng: n.lng, place: n.place || '', kind: 'nuevo', form: n.fc ? fcCopy(n.fc) : undefined };
   if (later) {
     addToCollection(Object.assign(base, { id: '', taxonId: null, sci: '', common: '', photo: '', status: 'sin_identificar' }));
     n.result = null;
@@ -3859,9 +3837,9 @@ document.addEventListener('click', async (e) => {
     refreshMis(); toast(`Identificada como ${cap(t.preferred_common_name) || t.name}`); return;
   }
   if (d.mrExp) { exportRecords(d.mrExp); return; }
-  if (d.plDel) { if (S.nuevo?.pl) plRemove(S.nuevo, d.plDel); return; }
-  if (d.plAdd) { if (S.nuevo?.pl) plAddField(S.nuevo, d.plAdd); return; }
-  if (d.plForget) { if (S.nuevo?.pl) plForget(S.nuevo, d.plForget); return; }
+  if (d.fcEd && S.nuevo?.fcE) { const E = S.nuevo.fcE, i = +d.fcEd; E.open = i; E.d = fcCopy(E.q[i]); E.d.opts ||= []; fcRedraw(S.nuevo, '#fcq-l'); return; }
+  if (d.fcDel && S.nuevo?.fcE) { const E = S.nuevo.fcE, f = E.q.splice(+d.fcDel, 1)[0]; fcRedraw(S.nuevo); toast(`Pregunta «${f.l}» eliminada`); return; }
+  if (d.fcoDel && S.nuevo?.fcE?.d) { S.nuevo.fcE.d.opts.splice(+d.fcoDel, 1); fcRedraw(S.nuevo); return; }
   if (d.nvDel != null) { nuevoDelPhoto(Number(d.nvDel)); return; }
   if (d.nvRecent != null) { const n = S.nuevo, t = n.recent[Number(d.nvRecent)]; n.sel = { taxon: t, pct: null, note: 'Registrada hace poco' }; n.spEdit = false; n.q = ''; sfx('pop'); nuevoClassify(); return; }
   if (d.nvMain) { const n = S.nuevo; n.main = Number(d.nvMain); if (syncNuevoLoc(n) && n.sel) nuevoClassify(); else renderNuevo(); return; }
@@ -3956,11 +3934,19 @@ document.addEventListener('click', async (e) => {
     case 'nv-mode-later': S.nuevo.mode = 'later'; renderNuevo(); break;
     case 'nv-mode-cat': S.nuevo.mode = 'cat'; if (S.nuevo.sel && !S.nuevo.result) nuevoClassify(); else renderNuevo(); break;
     case 'nv-map-toggle': { const n = S.nuevo; if (n?.edit) { n.mapOpen = !n.mapOpen; renderNuevo(); break; } const on = !!n?.mapEdit || settings.nvMapHide === false; if (n) { n.mapEdit = false; n.mapBig = false; } settings.nvMapHide = on; saveSettings(); renderNuevo(); break; }
-    case 'pl-edit': if (S.nuevo?.pl) { S.nuevo.plEdit = !S.nuevo.plEdit; plRedraw(S.nuevo); } break;
-    case 'pl-q-add': if (S.nuevo?.pl) plNewQuestion(S.nuevo); break;
-    case 'pl-reset': if (S.nuevo?.pl) plResetFields(S.nuevo); break;
-    case 'pl-open': if (S.nuevo) { S.nuevo.plOpen = true; renderNuevo(); $('#s-nuevo .pl').scrollTop = 0; } break;
-    case 'pl-close': if (S.nuevo) { S.nuevo.plOpen = false; S.nuevo.plEdit = false; renderNuevo(); $('.pl-link')?.scrollIntoView({ block: 'center' }); } break;
+    case 'fc-edit': if (S.nuevo?.fc) { S.nuevo.fcE = { q: fcCopy(S.nuevo.fc.q), apply: false, open: null, d: null }; fcRedraw(S.nuevo); $('#s-nuevo .fc').scrollTop = 0; } break;
+    case 'fc-open': if (S.nuevo) { S.nuevo.fcOpen = true; S.nuevo.fcE = null; S.nuevo.fcA = null; renderNuevo(); const f = $('#s-nuevo .fc'); if (f) f.scrollTop = 0; } break;
+    case 'fc-close': if (S.nuevo) fcBack(S.nuevo); break;
+    case 'fc-close-ok': closeModal(); if (S.nuevo) fcClose(S.nuevo); break;
+    case 'fc-save': if (S.nuevo?.fc) fcSaveAnswers(S.nuevo); break;
+    case 'fc-edit-cancel': if (S.nuevo) { S.nuevo.fcE = null; fcRedraw(S.nuevo); } break;
+    case 'fc-edit-save': if (S.nuevo?.fcE) fcEditSave(S.nuevo); break;
+    case 'fc-q-new': if (S.nuevo?.fcE) { const E = S.nuevo.fcE; E.open = 'new'; E.d = { l: '', t: 'text', req: false, opts: [] }; fcRedraw(S.nuevo, '#fcq-l'); } break;
+    case 'fc-q-cancel': if (S.nuevo?.fcE) { S.nuevo.fcE.open = null; S.nuevo.fcE.d = null; fcRedraw(S.nuevo); } break;
+    case 'fc-q-ok': if (S.nuevo?.fcE?.d) fcQuestionOk(S.nuevo); break;
+    case 'fc-opt-add': if (S.nuevo?.fcE?.d) { const o = S.nuevo.fcE.d.opts; o.push(''); fcRedraw(S.nuevo, `[data-fco="${o.length - 1}"]`); } break;
+    case 'fc-clear': if (S.nuevo?.fcE) openModal(`<div class="top"><h2>¿Limpiar formulario?</h2><button class="x" data-act="modal-close" aria-label="Cerrar">${I.x}</button></div><p style="margin:0;color:var(--ink2);line-height:1.5">Se quitan todas las preguntas del formulario que estás editando. Los registros anteriores y sus respuestas no cambian. Los cambios se aplican al tocar «Guardar cambios».</p><div class="two"><button class="btn light" data-act="modal-close">Cancelar</button><button class="btn" data-act="fc-clear-ok" style="background:#B3261E">${I.trash}Limpiar</button></div>`); break;
+    case 'fc-clear-ok': closeModal(); if (S.nuevo?.fcE) { Object.assign(S.nuevo.fcE, { q: [], open: null, d: null }); fcRedraw(S.nuevo); toast('Preguntas quitadas. Toca «Guardar cambios» para aplicarlo.'); } break;
     case 'nv-map-edit': if (S.nuevo) { S.nuevo.mapEdit = true; S.nuevo.mapBig = true; renderNuevo(); nvFocus('#nv-map-slot', false); } break;
     case 'nv-map-big': { const n = S.nuevo; n.mapBig = !n.mapBig; t.textContent = n.mapBig ? 'Reducir' : n.edit ? 'Cambiar' : 'Editar'; nvMapEl?.classList.toggle('big', n.mapBig); setTimeout(() => { nvMap?.invalidateSize(); refreshNvMap(true); }, 220); break; }
     case 'nv-loc-me': currentLoc().then((ll) => { setNvPhotoLoc(ll.lat, ll.lng, 'gps'); refreshNvMap(true); }); break;
