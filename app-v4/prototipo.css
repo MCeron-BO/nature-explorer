@@ -1093,3 +1093,64 @@ body.is-offline .map-title span:not(.logo-leaf){color:#B23A2E;font-weight:800}
 .disc-acts .btn{height:44px;font-size:14px;padding:0 8px}
 .disc-acts .btn svg{width:18px;height:18px}
 @media (prefers-reduced-motion:reduce){.prox.s-aqui .prox-ring svg,.prox.s-aqui .prox-cap,.prox.closing .prox-ring svg{animation:none}.disc-card{transition:none}}
+
+/* Filtrar y ordenar: barra delgada y panel flotante anclado hacia abajo, superpuesto a los registros (no los empuja). */
+.ff{position:relative;z-index:30;margin-top:8px;flex-shrink:0}
+.ff.open{z-index:60}
+.ff-bar{display:flex;align-items:center;gap:8px;width:100%;height:38px;padding:0 12px;border:1px solid var(--line2);border-radius:12px;background:#fff;font:inherit;font-size:13.5px;font-weight:700;color:var(--edge);cursor:pointer}
+.ff-bar>svg{width:16px;height:16px;flex-shrink:0;color:var(--g900)}
+.ff-bar>svg:last-child{transition:transform .2s;color:var(--ink2)}
+.ff.open .ff-bar{border-color:var(--g900);box-shadow:0 0 0 2px rgba(27,107,58,.12)}
+.ff.open .ff-bar>svg:last-child{transform:rotate(180deg)}
+.ff-bar>span{white-space:nowrap}
+.ff-bar small{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:700;color:var(--ink2)}
+.ff-dot{width:8px;height:8px;border-radius:50%;background:#2FB25A;box-shadow:0 0 0 2px #DDF5E4;flex-shrink:0}
+.ff-panel{position:absolute;left:0;right:0;top:calc(100% + 6px);display:flex;flex-direction:column;max-height:420px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 34px rgba(18,38,26,.2);overflow:hidden;animation:ffIn .18s ease-out}
+@keyframes ffIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.ff-h{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 4px 14px}
+.ff-h b{font:700 14px var(--display);color:var(--edge)}
+.ff-x{width:32px;height:32px;border:none;border-radius:50%;background:var(--g50,#F3F9F5);color:var(--edge);display:grid;place-items:center;cursor:pointer}
+.ff-x svg{width:16px;height:16px}
+.ff-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 14px 8px;display:flex;flex-direction:column;gap:6px}
+.ff-lbl{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--ink2);margin-top:6px}
+.ff-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ff-chips button{height:32px;padding:0 12px;border:1px solid var(--line2);border-radius:999px;background:#fff;font:inherit;font-size:12.5px;font-weight:700;color:var(--ink);cursor:pointer}
+.ff-chips button small{font-size:11px;color:var(--ink2);font-weight:700}
+.ff-chips button.on{background:var(--g900);border-color:var(--g900);color:#fff}
+.ff-chips button.on small{color:#CDEBD6}
+.ff-dates{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ff-dates label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;font-weight:700;color:var(--ink2)}
+.ff-dates input{height:36px;min-width:0;padding:0 8px;border:1px solid var(--line2);border-radius:10px;font:inherit;font-size:13px;color:var(--ink);background:#fff}
+.ff-foot{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 14px 12px;border-top:1px solid var(--line)}
+.ff-foot .btn{height:40px;font-size:14px}
+/* Selección múltiple (estilo galería del teléfono) y vistas Lista / Cuadrícula */
+.rv-bar{min-height:40px}
+.rv-selbtn:disabled{opacity:.5}
+.rv-selbox{display:flex;align-items:center;gap:10px;min-width:0}
+.rv-all{display:flex;flex-direction:column;align-items:center;gap:1px;padding:0;border:none;background:none;font:inherit;font-size:10.5px;font-weight:700;color:var(--ink2);cursor:pointer}
+.circ{width:22px;height:22px;border-radius:50%;border:2px solid #9AA8A0;background:#fff;display:grid;place-items:center;flex-shrink:0;transition:background .15s,border-color .15s}
+.circ svg{width:13px;height:13px;stroke:#fff;stroke-width:3;opacity:0}
+.rv-all.on .circ,.mr-row.on .circ{background:var(--g900);border-color:var(--g900)}
+.rv-all.on .circ svg,.mr-row.on .circ svg{opacity:1}
+.rv-count{font-size:12.5px;color:var(--g900);white-space:nowrap}
+.rv-selbox .rv-cancel{height:30px;padding:0 12px}
+.mr-ck{width:26px;height:26px}
+.mr-row.selecting{cursor:pointer}
+.mr-row.on{background:var(--g50,#F3F9F5)}
+.mr-ph{display:grid;place-items:center;color:var(--g700)}
+.mr-ph svg{width:20px;height:20px}
+.mr-kind{flex-shrink:0;font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;background:#FFF1D6;color:#8A5A00}
+.mr-kind.reg{background:#E3EEFB;color:#1F5FA8}
+.mr-row .info .l4{display:flex;margin-top:1px}
+.mr-row .info .l4 .mr-st{font-size:10.5px}
+.hb-rc-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:10px}
+.hb-rc-h b{font:700 15px var(--display);color:var(--edge)}
+.hb-rc-h span{font-size:11.5px;color:var(--ink2);font-weight:600}
+.rv-gal{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+.rv-g .ph{border-radius:14px}
+.rv-g b{font-size:13px}
+.rv-g .ck{width:26px;height:26px;top:8px;left:8px}
+/* En selección, Lista y Cuadrícula quedan solo con su ícono para que quepan «Todos», Cancelar y el contador. */
+.rv-bar.on .rv-view span{display:none}
+.rv-bar.on .rv-view button{padding:0 9px}
+.rv-count{overflow:hidden;text-overflow:ellipsis}
