@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.43';
+const APP_VERSION = '1.0.44';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -1822,7 +1822,7 @@ const LOC_SRC = { registro: 'del registro', foto: 'de la foto', gps: 'GPS', actu
 function nvLocTexts(n) {
   const p = n.photos[n.main];
   const t = `Ubicación${n.photos.length > 1 ? ` · foto ${n.main + 1}` : ''}${p?.src ? ` (${LOC_SRC[p.src]})` : ''}`;
-  const sub = n.lat == null ? ((n.edit ? n.mapOpen : n.mapEdit || settings.nvMapHide === false) ? 'Sin ubicación · toca el mapa' : 'Sin ubicación · toca «Editar»') : n.place || `${n.lat.toFixed(5)}, ${n.lng.toFixed(5)}`;
+  const sub = n.lat == null ? (n.mapEdit ? 'Sin ubicación · toca el mapa' : 'Sin ubicación · toca «Editar»') : n.place || `${n.lat.toFixed(5)}, ${n.lng.toFixed(5)}`;
   return [t, sub];
 }
 function updateNvLoc() {
@@ -1885,13 +1885,13 @@ function drawNuevo() {
   const ready = n.lat != null && (later || (r && !n.classifying));
   const why = n.lat == null ? 'Marca en el mapa dónde tomaste la foto.' : !later && !n.sel ? 'Elige la especie o toca «Identificar después».' : '';
   if (n.edit) { renderRecFicha(el, n, { head, main, later, ready, why }); return; }
-  const mapOn = !!n.mapEdit || settings.nvMapHide === false;
+  const mapOn = !!n.mapEdit;
   el.innerHTML = `${head}<div class="flow nv nv-new">
     <div class="nv-strip">${n.photos.map((p, i) => `<div class="nv-th"><button class="${i === n.main ? 'on' : ''}" data-nv-main="${i}" aria-label="Foto ${i + 1}${i === n.main ? ' (principal)' : ''}" style="background-image:url('${p.preview}')"></button><button class="nv-del" data-nv-del="${i}" aria-label="Eliminar la foto ${i + 1}">${I.x}</button>${i === n.main ? `<button class="nv-th-gal" data-act="nv-gallery" title="Descargar foto" aria-label="Descargar esta foto">${I.dl}</button>` : ''}</div>`).join('')}${n.photos.length < 9 ? '<button class="nv-add" data-act="nv-add-photo"><b>+</b><span>Agregar fotos</span></button>' : ''}</div>
     <div class="nv-modes"><button class="${!later ? 'on' : ''}" data-act="nv-mode-cat">${I.book}Identificar especie</button><button class="${later ? 'on' : ''}" data-act="nv-mode-later">${I.ai}Identificar después</button></div>
     ${ident}
     ${!later && n.classifying ? '<div class="state" style="padding:8px"><div class="spinner"></div>Comparando con registros de GBIF e iNaturalist…</div>' : ''}
-    <div class="nv-row ${n.lat == null ? 'need' : ''}">${I.pin}<span class="info"><b id="nv-loc-t">${esc(locT)}</b><span id="nv-loc-s">${esc(locS)}</span></span><button class="chip-btn nv-map-tg" data-act="nv-map-toggle" aria-expanded="${mapOn}">${mapOn ? 'Ocultar mapa' : 'Mostrar mapa'}</button><button class="chip-btn" data-act="${mapOn ? 'nv-map-big' : 'nv-map-edit'}" id="nv-map-big">${mapOn && n.mapBig ? 'Reducir' : 'Editar'}</button></div>
+    <div class="nv-row ${n.lat == null ? 'need' : ''}">${I.pin}<span class="info"><b id="nv-loc-t">${esc(locT)}</b><span id="nv-loc-s">${esc(locS)}</span></span><button class="chip-btn" data-act="nv-map-edit" aria-expanded="${mapOn}" aria-label="${mapOn ? 'Listo: cerrar el mapa' : 'Editar la ubicación en el mapa'}">${mapOn ? 'Listo' : 'Editar'}</button></div>
     ${mapOn ? `<div id="nv-map-slot"></div>
     <span class="nv-map-hint">Toca el mapa o arrastra la foto para ajustar la ubicación${n.photos.length > 1 ? '. Cada foto tiene la suya: elige la foto arriba o su número en el mapa.' : '.'}</span>` : ''}
     <div class="nv-row">${I.cal}<span class="info"><b>Fecha y hora</b><span>${esc(fmtWhen(n.when))}</span></span><button class="chip-btn" data-act="nv-edit-when">${n.editWhen ? 'Listo' : 'Editar'}</button></div>
@@ -2181,7 +2181,7 @@ const rfTaxText = (n) => (n.tax?.fam ? `Familia ${n.tax.fam}${n.tax.ord ? ` · O
 function renderRecFicha(el, n, { head, main, later, ready, why }) {
   const o = S.collection.find((c) => c.uid === n.edit) || n.orig;
   const t = !later && n.sel ? n.sel.taxon : null;
-  const mapOn = !!n.mapOpen;
+  const mapOn = !!n.mapEdit;
   const [locT, locS] = nvLocTexts(n);
   const up = n.uploading;
   el.innerHTML = `${head}<div class="flow nv rf">
@@ -2194,8 +2194,8 @@ function renderRecFicha(el, n, { head, main, later, ready, why }) {
       ${t ? `<div class="muted rf-tax" id="rf-tax">${esc(rfTaxText(n))}</div>` : ''}
     </div>
     ${rfIdentHtml(n, later)}
-    <div class="nv-row ${n.lat == null ? 'need' : ''}">${I.pin}<span class="info"><b id="nv-loc-t">${esc(locT)}</b><span id="nv-loc-s">${esc(locS)}</span></span>${mapOn ? `<button class="chip-btn" data-act="nv-map-big" id="nv-map-big">${n.mapBig ? 'Reducir' : 'Cambiar'}</button><button class="chip-btn nv-map-tg" data-act="nv-map-toggle" aria-expanded="true">Ocultar</button>` : `<button class="chip-btn nv-map-tg" data-act="nv-map-toggle" aria-expanded="false">${I.pin}Mostrar mapa</button>`}</div>
-    ${mapOn ? `<div id="nv-map-slot"></div><span class="nv-map-hint">Toca «Cambiar» para agrandar el mapa; toca el mapa o arrastra la foto para ajustar la ubicación.</span>` : ''}
+    <div class="nv-row ${n.lat == null ? 'need' : ''}">${I.pin}<span class="info"><b id="nv-loc-t">${esc(locT)}</b><span id="nv-loc-s">${esc(locS)}</span></span><button class="chip-btn" data-act="nv-map-edit" aria-expanded="${mapOn}" aria-label="${mapOn ? 'Listo: cerrar el mapa' : 'Editar la ubicación en el mapa'}">${mapOn ? 'Listo' : 'Editar'}</button></div>
+    ${mapOn ? `<div id="nv-map-slot"></div><span class="nv-map-hint">Toca el mapa o arrastra la foto para ajustar la ubicación.</span>` : ''}
     <div class="nv-row">${I.cal}<span class="info"><b>Fecha y hora</b><span>${esc(fmtWhen(n.when))}</span></span><button class="chip-btn" data-act="nv-edit-when">${n.editWhen ? 'Listo' : 'Editar'}</button></div>
     ${n.editWhen ? `<div class="nv-edit-box"><div class="field"><label for="nv-when">Fecha y hora de la observación</label><input id="nv-when" type="datetime-local" value="${esc(n.when)}"></div></div>` : ''}
     <div class="field"><div class="rf-notes-h"><label for="notas">Notas de campo</label><button class="chip-btn" data-act="rf-notes" aria-pressed="${!!n.notesEdit}">${n.notesEdit ? 'Listo' : 'Editar'}</button></div><textarea id="notas" rows="2" placeholder="${n.notesEdit ? 'Hábitat, número de individuos, fenología…' : 'Sin notas · toca «Editar» para escribir'}" ${n.notesEdit ? '' : 'readonly'} class="${n.notesEdit ? '' : 'locked'}">${esc(n.notes)}</textarea></div>
@@ -2322,7 +2322,6 @@ function mountNvMap() {
     nvLayer = L.layerGroup().addTo(nvMap);
     nvMap.on('click', (e) => setNvPhotoLoc(e.latlng.lat, e.latlng.lng, 'mapa'));
   } else slot.appendChild(nvMapEl);
-  nvMapEl.classList.toggle('big', !!n.mapBig);
   const center = nvMapEl.dataset.uid !== n.uid || nvMapEl.dataset.main !== String(n.main);
   nvMapEl.dataset.uid = n.uid; nvMapEl.dataset.main = n.main;
   setTimeout(() => { nvMap.invalidateSize(); refreshNvMap(center); }, 0);
@@ -2568,7 +2567,7 @@ function openRecEdit(uid) {
   // Desde Mis Registros se vuelve a esa lista (la pantalla es la misma: #nuevo).
   const fromMis = route().name === 'nuevo' && S.nvTab === 'mis';
   if (fromMis && S.nuevo && !S.nuevo.edit && !S.nuevo.saved && S.nuevo.photos.length) toast('Registro descartado: no se guardó.');
-  S.nuevo = { edit: uid, orig: o, kind: o.kind, mapOpen: false, notesEdit: false, back: fromMis ? '#nuevo/mis' : location.hash || '#herbario', photos: o.userPhoto ? [{ preview: o.userPhoto, orig: true, ...loc }] : [], main: 0,
+  S.nuevo = { edit: uid, orig: o, kind: o.kind, notesEdit: false, back: fromMis ? '#nuevo/mis' : location.hash || '#herbario', photos: o.userPhoto ? [{ preview: o.userPhoto, orig: true, ...loc }] : [], main: 0,
     mode: o.taxonId ? 'cat' : 'later', sel, result: null, q: '', catalog: [], notes: o.notes || '', place: o.place || '', uid: o.uid,
     when: o.when || `${o.date || today()}T12:00`, lat: o.lat ?? null, lng: o.lng ?? null };
   S.nvTab = 'nuevo';
@@ -4341,7 +4340,6 @@ document.addEventListener('click', async (e) => {
     case 'av-photo-del': deleteAvatarPhoto(); break;
     case 'nv-mode-later': S.nuevo.mode = 'later'; renderNuevo(); break;
     case 'nv-mode-cat': S.nuevo.mode = 'cat'; if (S.nuevo.sel && !S.nuevo.result) nuevoClassify(); else renderNuevo(); break;
-    case 'nv-map-toggle': { const n = S.nuevo; if (n?.edit) { n.mapOpen = !n.mapOpen; renderNuevo(); break; } const on = !!n?.mapEdit || settings.nvMapHide === false; if (n) { n.mapEdit = false; n.mapBig = false; } settings.nvMapHide = on; saveSettings(); renderNuevo(); break; }
     case 'fc-edit': if (S.nuevo?.fc) { S.nuevo.fcE = { q: fcCopy(S.nuevo.fc.q), apply: false, open: null, d: null }; fcRedraw(S.nuevo); $('#s-nuevo .fc').scrollTop = 0; } break;
     case 'fc-open': if (S.nuevo) { S.nuevo.fcOpen = true; S.nuevo.fcE = null; S.nuevo.fcA = null; renderNuevo(); const f = $('#s-nuevo .fc'); if (f) f.scrollTop = 0; } break;
     case 'fc-close': if (S.nuevo) fcBack(S.nuevo); break;
@@ -4355,8 +4353,7 @@ document.addEventListener('click', async (e) => {
     case 'fc-opt-add': if (S.nuevo?.fcE?.d) { const o = S.nuevo.fcE.d.opts; o.push(''); fcRedraw(S.nuevo, `[data-fco="${o.length - 1}"]`); } break;
     case 'fc-clear': if (S.nuevo?.fcE) openModal(`<div class="top"><h2>¿Limpiar formulario?</h2><button class="x" data-act="modal-close" aria-label="Cerrar">${I.x}</button></div><p style="margin:0;color:var(--ink2);line-height:1.5">Se quitan todas las preguntas del formulario que estás editando. Los registros anteriores y sus respuestas no cambian. Los cambios se aplican al tocar «Guardar cambios».</p><div class="two"><button class="btn light" data-act="modal-close">Cancelar</button><button class="btn" data-act="fc-clear-ok" style="background:#B3261E">${I.trash}Limpiar</button></div>`); break;
     case 'fc-clear-ok': closeModal(); if (S.nuevo?.fcE) { Object.assign(S.nuevo.fcE, { q: [], open: null, d: null }); fcRedraw(S.nuevo); toast('Preguntas quitadas. Toca «Guardar cambios» para aplicarlo.'); } break;
-    case 'nv-map-edit': if (S.nuevo) { S.nuevo.mapEdit = true; S.nuevo.mapBig = true; renderNuevo(); nvFocus('#nv-map-slot', false); } break;
-    case 'nv-map-big': { const n = S.nuevo; n.mapBig = !n.mapBig; t.textContent = n.mapBig ? 'Reducir' : n.edit ? 'Cambiar' : 'Editar'; nvMapEl?.classList.toggle('big', n.mapBig); setTimeout(() => { nvMap?.invalidateSize(); refreshNvMap(true); }, 220); break; }
+    case 'nv-map-edit': { const n = S.nuevo; if (!n) break; n.mapEdit = !n.mapEdit; renderNuevo(); if (n.mapEdit) nvFocus('#nv-map-slot', false); break; }
     case 'nv-loc-me': currentLoc().then((ll) => { setNvPhotoLoc(ll.lat, ll.lng, 'gps'); refreshNvMap(true); }); break;
     case 'ff-toggle': if (S.ffOpen) ffClose(); else ffOpen(); break;
     case 'ff-close': ffClose(); break;
