@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.45';
+const APP_VERSION = '1.0.46';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -1415,13 +1415,12 @@ const camOk = () => !!navigator.mediaDevices?.getUserMedia && window.isSecureCon
 let camStream = null, camFor = null;
 function stopCamera() { camStream?.getTracks().forEach((tr) => tr.stop()); camStream = null; }
 function closeCamera() {
-  stopCamera(); camFor = null; headStop();
+  stopCamera(); camFor = null;
   const el = $('#camx');
   if (el) { el.hidden = true; el.innerHTML = ''; }
 }
 async function openCamera(target) {
   closeModal();
-  headStart();
   const run = (camFor = { target });
   let el = $('#camx');
   if (!el) { el = document.createElement('div'); el.id = 'camx'; el.className = 'camx'; $('#phone').appendChild(el); }
@@ -1461,7 +1460,7 @@ async function cameraShot() {
     cv.width = cv.height = 0;
   }
   if (camFor !== f) return;
-  const info = { shot: localNowS(), head: headNow(), alt: altNow() };
+  const info = { shot: localNowS(), alt: altNow() };
   closeCamera();
   if (!blob) { toast('No se pudo tomar la foto. Inténtalo de nuevo.'); return; }
   sfx('pop');
@@ -2691,17 +2690,14 @@ const photoName = (t) => {
   const w = String(t || localNowS());
   return `NatureExplorer_${w.slice(0, 10).replace(/-/g, '')}${w.length > 10 ? `_${w.slice(11, 19).replace(/:/g, '').padEnd(6, '0')}` : ''}.jpg`;
 };
-const MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const RUMBO = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
-const rumbo = (h) => `${Math.round(h) % 360}° ${RUMBO[Math.round(h / 45) % 8]}`;
-
 // Datos que se pueden imprimir en la foto. Los de texto se ordenan; el mapa va aparte (abajo a la izquierda).
-const PDL_ITEMS = { date: 'Fecha y hora', compass: 'Brújula', addr: 'Dirección', alt: 'Altitud', sp: 'Especie', coords: 'Coordenadas', tag: 'Etiqueta' };
-const PDL_DEF = { on: true, map: true, tag: '', order: ['date', 'compass', 'addr', 'alt', 'sp', 'coords', 'tag'], it: { date: true, compass: true, addr: true, alt: true, sp: true, coords: false, tag: false } };
+const PDL_ITEMS = { date: 'Fecha y hora', utm: 'Coordenadas UTM', sp: 'Nombre especie', tag: 'Etiqueta' };
+const PDL_DEF = { on: true, map: true, tag: '', order: ['date', 'utm', 'sp', 'tag'], it: { date: true, utm: true, sp: true, tag: false } };
 function pdlOpts() {
   const s = settings.stamp2 || {};
   const o = { ...PDL_DEF, ...s, it: { ...PDL_DEF.it, ...(s.it || {}) } };
-  o.order = [...(s.order || []).filter((k) => PDL_ITEMS[k]), ...PDL_DEF.order.filter((k) => !(s.order || []).includes(k))];
+  // Un orden guardado con los datos de versiones anteriores no se usa.
+  o.order = s.order?.includes('utm') ? s.order.filter((k) => PDL_ITEMS[k]) : [...PDL_DEF.order];
   return o;
 }
 function pdlSave(o) { settings.stamp2 = o; saveSettings(); }
@@ -2709,17 +2705,12 @@ function pdlSave(o) { settings.stamp2 = o; saveSettings(); }
 // d = { blob, low, when, shot, head, alt, common, sci, lat, lng, place, done }
 async function openPhotoDl(d) {
   if (!d.blob) { toast('Esta foto no está disponible.'); return; }
-  const p = (S.pdl = { ...d, img: null, addr: null, elev: d.alt ?? null, mapImg: null, wait: { addr: d.lat != null, alt: d.alt == null && d.lat != null, map: d.lat != null } });
+  const p = (S.pdl = { ...d, img: null, elev: d.alt ?? null, mapImg: null, wait: { map: d.lat != null } });
   openModal(`<div class="top"><h2>Descargar foto</h2><button class="x" data-act="pdl-close" aria-label="Cerrar">${I.x}</button></div>
     <div class="pdl-pv"><canvas id="pdl-cv" aria-label="Vista previa de la foto"></canvas></div>
     <div id="pdl-body"></div>`);
   pdlBody();
-  const done = (k) => { if (S.pdl !== p) return; p.wait[k] = false; pdlBody(); pdlPreview(); };
-  if (d.lat != null) {
-    pdlAddress(d.lat, d.lng).then((a) => { p.addr = a.length ? a : d.place ? [d.place] : null; done('addr'); });
-    if (p.wait.alt) pdlElevation(d.lat, d.lng).then((v) => { p.elev = v; done('alt'); });
-    pdlMap(d.lat, d.lng).then((m) => { p.mapImg = m; done('map'); });
-  }
+  if (d.lat != null) pdlMap(d.lat, d.lng).then((m) => { if (S.pdl !== p) return; p.mapImg = m; p.wait.map = false; pdlBody(); pdlPreview(); });
   try { p.img = await pdlImage(d.blob); } catch { closeModal(); S.pdl = null; toast('No se pudo abrir la foto.'); return; }
   pdlPreview();
 }
@@ -2730,13 +2721,10 @@ function pdlVal(p, k) {
     case 'date': {
       if (!t) return null;
       const [y, m, dd] = t.slice(0, 10).split('-');
-      return `${+dd} ${MES3[+m - 1]} ${y}${t.length > 10 ? ` ${t.slice(11, 19)}` : ''}`;
+      return `${dd}-${m}-${y}${t.length > 10 ? ` ${t.slice(11, 19)}` : ''}`;
     }
-    case 'compass': return p.head != null ? rumbo(p.head) : null;
-    case 'addr': return p.addr?.length ? p.addr : null;
-    case 'alt': return p.elev != null ? `Altitud: ${Math.round(p.elev)} msnm` : null;
     case 'sp': return p.sci ? (p.common ? [{ t: `${p.common} · ` }, { t: p.sci, i: true }] : [{ t: p.sci, i: true }]) : null;
-    case 'coords': return p.lat != null ? `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : null;
+    case 'utm': { if (p.lat == null) return null; const u = toUTM(p.lat, p.lng); return `UTM ${u.zone}${u.band} ${u.E}E ${u.N}N`; }
     case 'tag': { const s = pdlOpts().tag.trim(); return s || null; }
   }
   return null;
@@ -2745,11 +2733,10 @@ function pdlBody() {
   const b = $('#pdl-body'), p = S.pdl;
   if (!b || !p) return;
   const o = pdlOpts();
-  const why = (k) => (p.wait[k] ? 'Cargando…' : k === 'compass' ? 'La foto no tiene dato de brújula' : k === 'tag' ? '' : 'Sin dato');
-  const prev = (v) => (Array.isArray(v) ? v.map((s) => (typeof s === 'string' ? s : s.t)).join(Array.isArray(v) && typeof v[0] === 'string' ? ', ' : '') : v);
+  const prev = (v) => (Array.isArray(v) ? v.map((x) => x.t).join('') : v);
   const rows = o.order.map((k, i) => {
     const v = pdlVal(p, k), dis = k !== 'tag' && v == null;
-    return `<div class="pdl-it ${dis ? 'dis' : ''}"><label class="fc-check"><input type="checkbox" data-pdl-opt="${k}" ${o.it[k] && !dis ? 'checked' : ''} ${dis ? 'disabled' : ''}><span><b>${PDL_ITEMS[k]}</b><small>${esc(v != null ? prev(v) : why(k))}</small></span></label>
+    return `<div class="pdl-it ${dis ? 'dis' : ''}"><label class="fc-check"><input type="checkbox" data-pdl-opt="${k}" ${o.it[k] && !dis ? 'checked' : ''} ${dis ? 'disabled' : ''}><span><b>${PDL_ITEMS[k]}</b><small>${esc(v != null ? prev(v) : k === 'tag' ? '' : 'Sin dato')}</small></span></label>
       <div class="pdl-mv"><button data-pdl-mv="${k}:-1" aria-label="Subir ${PDL_ITEMS[k]}" ${i ? '' : 'disabled'}>${I.up}</button><button data-pdl-mv="${k}:1" aria-label="Bajar ${PDL_ITEMS[k]}" ${i < o.order.length - 1 ? '' : 'disabled'}>${I.up}</button></div>
       ${k === 'tag' && o.it.tag ? `<input class="pdl-tag" data-pdl-tag type="text" maxlength="40" placeholder="Escribe tu etiqueta, p. ej. #miguel" value="${esc(o.tag)}">` : ''}</div>`;
   }).join('');
@@ -2769,18 +2756,6 @@ async function pdlImage(blob) {
   const url = URL.createObjectURL(blob);
   try { return await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; }); }
   finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
-}
-// Dirección en líneas (calle y número, comuna, ciudad, región).
-async function pdlAddress(lat, lng) {
-  try {
-    const r = await getJSON(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&langCode=es&location=${lng},${lat}`);
-    const a = r.address || {};
-    return [...new Set([a.Address, a.City || a.Neighborhood, a.Subregion, a.Region].map((s) => String(s || '').trim()).filter(Boolean))];
-  } catch { return []; }
-}
-// Altura sobre el nivel del mar del terreno, si la foto no la trae.
-async function pdlElevation(lat, lng) {
-  try { const r = await getJSON(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(5)}&longitude=${lng.toFixed(5)}`); const v = r.elevation?.[0]; return Number.isFinite(v) ? v : null; } catch { return null; }
 }
 // Mapa de calles alrededor del punto, estilo Google Maps: OpenFreeMap (estilo «Liberty», gratis y sin clave)
 // dibujado con MapLibre, que se carga solo al usarlo. Si no se puede (sin WebGL o sin conexión), mapa de calles de Esri.
@@ -2832,7 +2807,7 @@ async function pdlMap(lat, lng) {
   try { return await pdlMapGL(lat, lng); } catch { /* se usa el mapa de Esri */ }
   try { return await pdlMapRaster(lat, lng); } catch { return null; }
 }
-// Dibuja la foto y el sello estilo «cámara con datos»: brújula arriba a la izquierda, mapa abajo a la izquierda
+// Dibuja la foto y el sello estilo «cámara con datos»: mapa abajo a la izquierda
 // y el texto alineado a la derecha, abajo.
 function pdlDraw(cv, w) {
   const p = S.pdl, img = p.img, o = pdlOpts();
@@ -2843,21 +2818,6 @@ function pdlDraw(cv, w) {
   if (!o.on) return;
   const B = Math.min(W, H), m = B * 0.045;
   const shadow = (on) => { x.shadowColor = on ? 'rgba(0,0,0,.6)' : 'transparent'; x.shadowBlur = on ? B * 0.008 : 0; x.shadowOffsetX = x.shadowOffsetY = on ? B * 0.0015 : 0; };
-  // Brújula: el anillo gira para que la N apunte al norte; la aguja azul es hacia donde mira la cámara.
-  if (o.it.compass && p.head != null) {
-    const D = B * 0.2, r = D / 2, cx = m + r, cy = m + r, sw = D * 0.13, rr = r - sw / 2;
-    x.save(); shadow(true);
-    x.lineWidth = sw; x.strokeStyle = 'rgba(64,64,64,.88)'; x.beginPath(); x.arc(cx, cy, rr, 0, Math.PI * 2); x.stroke();
-    shadow(false);
-    x.fillStyle = '#fff'; x.font = `700 ${sw * 0.72}px system-ui, -apple-system, Roboto, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-    [['N', 0], ['E', 90], ['S', 180], ['O', 270]].forEach(([l, a]) => {
-      const t = ((a - p.head) * Math.PI) / 180;
-      x.save(); x.translate(cx + Math.sin(t) * rr, cy - Math.cos(t) * rr); x.rotate(t); x.fillText(l, 0, 0); x.restore();
-    });
-    shadow(true);
-    x.fillStyle = '#1FA3DC'; x.beginPath(); x.moveTo(cx, cy - rr * 0.82); x.lineTo(cx - D * 0.045, cy + rr * 0.55); x.lineTo(cx + D * 0.045, cy + rr * 0.55); x.closePath(); x.fill();
-    x.restore();
-  }
   // Mapa con la ubicación marcada.
   let mapTop = H, mapRight = 0;
   if (o.map && p.mapImg) {
@@ -2878,8 +2838,7 @@ function pdlDraw(cv, w) {
     if (!o.it[k]) return;
     const v = pdlVal(p, k);
     if (v == null) return;
-    if (k === 'addr') v.forEach((t) => blocks.push([{ t }]));
-    else blocks.push(typeof v === 'string' ? [{ t: v }] : v);
+    blocks.push(typeof v === 'string' ? [{ t: v }] : v);
   });
   if (!blocks.length) return;
   const fs = B * 0.042, lh = fs * 1.22, fam = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', right = W - m;
@@ -3001,30 +2960,7 @@ async function pdlGo() {
 }
 function pdlFree() { S.pdl?.img?.close?.(); S.pdl = null; }
 
-
-/* ---------- brújula y altitud al tomar la foto ---------- */
-// Rumbo hacia donde mira la cámara trasera (grados desde el norte), con el teléfono vertical o inclinado.
-let headV = null, headAt = 0, headOn = false;
-function headFrom(e) {
-  if (e.webkitCompassHeading != null && e.webkitCompassHeading >= 0) return e.webkitCompassHeading;
-  if (e.alpha == null || (!e.absolute && e.type !== 'deviceorientationabsolute')) return null;
-  const r = Math.PI / 180, a = e.alpha * r, b = (e.beta || 0) * r, g = (e.gamma || 0) * r;
-  const ca = Math.cos(a), sa = Math.sin(a), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
-  const vx = -(ca * sg + sa * sb * cg), vy = -(sa * sg - ca * sb * cg);
-  const h = Math.hypot(vx, vy) < 0.3 ? 360 - e.alpha : Math.atan2(vx, vy) / r;
-  return ((h % 360) + 360) % 360;
-}
-function onHead(e) { const h = headFrom(e); if (h != null && Number.isFinite(h)) { headV = h; headAt = Date.now(); } }
-function headStart() {
-  if (headOn) return;
-  headOn = true;
-  const go = () => { window.addEventListener('deviceorientationabsolute', onHead); window.addEventListener('deviceorientation', onHead); };
-  // iPhone pide permiso, y solo desde un toque.
-  if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().then((s) => { if (s === 'granted' && headOn) go(); }).catch(() => {});
-  else go();
-}
-function headStop() { headOn = false; window.removeEventListener('deviceorientationabsolute', onHead); window.removeEventListener('deviceorientation', onHead); }
-const headNow = () => (headV != null && Date.now() - headAt < 3000 ? Math.round(headV) : null);
+/* ---------- datos al tomar la foto ---------- */
 const altNow = () => (S.gps?.alt != null && Date.now() - (S.gps.altAt || 0) < 120000 ? Math.round(S.gps.alt) : null);
 function localNowS() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 19); }
 const photoInfo = (p) => ({ shot: p?.shot || undefined, head: p?.head ?? undefined, alt: p?.alt ?? undefined });
@@ -3081,12 +3017,10 @@ const recBar = (nSel, compact) => compact ? `<div class="mr-bar mini" role="grou
   : `<div class="mr-bar"><button data-act="mr-del" ${nSel ? '' : 'disabled'}>${I.trash}<span>Eliminar<small>(${nSel} seleccionado${nSel === 1 ? '' : 's'})</small></span></button><i></i><button data-act="mr-exp" ${nSel ? '' : 'disabled'}>${I.dl}<span>Exportar<small>(${nSel} seleccionado${nSel === 1 ? '' : 's'})</small></span></button></div>`;
 /* ---------- filtrar y ordenar (componente compartido) ---------- */
 // Barra delgada «Filtrar y ordenar» que abre un panel flotante anclado hacia abajo, sobre los registros (no los empuja).
-// Mi Herbario (detalle de especie) y Mis Registros lo usan con sus propias categorías, sobre la misma colección S.collection.
+// Es el mismo en Mis Registros y en todos los niveles de Mi Herbario (familias, géneros, especies y registros), sobre S.collection.
 // Los cambios del panel quedan en borrador hasta «Aplicar»; la X o tocar fuera lo cierran sin aplicar.
-const FF = {
-  herb: { what: 'elementos', show: [['todas', 'Todas'], ['cap', 'Capturas'], ['reg', 'Registros']], match: { cap: (o) => o.kind !== 'nuevo', reg: (o) => o.kind === 'nuevo' } },
-  mis: { what: 'registros', show: [['todas', 'Todas'], ['ident', 'Identificadas'], ['sin', 'Sin identificar']], match: { ident: (o) => !!o.taxonId, sin: (o) => !o.taxonId } }
-};
+const FF_SHOW = [['todas', 'Todas'], ['cap', 'Capturas'], ['reg', 'Registros'], ['sin', 'Sin identificar']];
+const FF_MATCH = { todas: () => true, cap: (o) => o.kind !== 'nuevo', reg: (o) => o.kind === 'nuevo', sin: (o) => !o.taxonId };
 const FF_ORD = [['rec', 'Más reciente'], ['old', 'Más antiguo'], ['az', 'Alfabético A–Z'], ['za', 'Alfabético Z–A']];
 const ffDef = () => ({ show: 'todas', ord: 'rec', from: '', to: '' });
 const ffGet = (k) => ((S.ff ||= {})[k] ||= ffDef());
@@ -3095,23 +3029,24 @@ const ffTm = (o) => o.when || o.date || '';
 const ffAlpha = (o) => `${recName(o)} ${o.place || ''}`;
 // Aplica rango de fechas, categoría y orden; entrega también las cantidades reales de cada categoría en el rango.
 function ffFilter(k, list, f = ffGet(k)) {
-  const cfg = FF[k];
   const inR = list.filter((o) => { const d = ffTm(o).slice(0, 10); return (!f.from || d >= f.from) && (!f.to || d <= f.to); });
-  const counts = Object.fromEntries(cfg.show.map(([id]) => [id, id === 'todas' ? inR.length : inR.filter(cfg.match[id]).length]));
-  const rows = inR.filter((o) => f.show === 'todas' || cfg.match[f.show](o));
+  const counts = Object.fromEntries(FF_SHOW.map(([id]) => [id, inR.filter(FF_MATCH[id]).length]));
+  const rows = inR.filter(FF_MATCH[f.show]);
   const byT = (a, b) => ffTm(b).localeCompare(ffTm(a));
   rows.sort(f.ord === 'old' ? (a, b) => byT(b, a) : f.ord === 'az' ? (a, b) => ffAlpha(a).localeCompare(ffAlpha(b), 'es') || byT(a, b)
     : f.ord === 'za' ? (a, b) => ffAlpha(b).localeCompare(ffAlpha(a), 'es') || byT(a, b) : byT);
   return { rows, counts };
 }
 function ffPanelHtml(k) {
-  const cfg = FF[k], d = S.ffDraft || ffGet(k);
+  const d = S.ffDraft || ffGet(k);
+  // «Sin identificar» solo aparece donde hay registros sin especie (Mi Herbario no los incluye).
+  const show = FF_SHOW.filter(([id]) => id !== 'sin' || d.show === 'sin' || (S.ffList || []).some(FF_MATCH.sin));
   const { counts } = ffFilter(k, S.ffList || [], d);
   const chip = (attr, id, l, on, n) => `<button class="${on ? 'on' : ''}" data-${attr}="${id}" aria-pressed="${on}">${l}${n != null ? ` <small>${nf(n)}</small>` : ''}</button>`;
   return `<div class="ff-panel" role="dialog" aria-label="Filtrar y ordenar">
     <div class="ff-h"><b>Filtrar y ordenar</b><button class="ff-x" data-act="ff-close" aria-label="Cerrar sin aplicar">${I.x}</button></div>
     <div class="ff-scroll">
-      <span class="ff-lbl">Mostrar</span><div class="ff-chips">${cfg.show.map(([id, l]) => chip('ffshow', id, l, d.show === id, counts[id])).join('')}</div>
+      <span class="ff-lbl">Mostrar</span><div class="ff-chips">${show.map(([id, l]) => chip('ffshow', id, l, d.show === id, counts[id])).join('')}</div>
       <span class="ff-lbl">Ordenar</span><div class="ff-chips">${FF_ORD.map(([id, l]) => chip('fford', id, l, d.ord === id)).join('')}</div>
       <span class="ff-lbl">Rango de fechas</span><div class="ff-dates"><label>Desde<input type="date" data-ffdate="from" value="${esc(d.from)}" max="${esc(d.to || today())}"></label><label>Hasta<input type="date" data-ffdate="to" value="${esc(d.to)}" min="${esc(d.from)}" max="${today()}"></label></div>
     </div>
@@ -3121,7 +3056,7 @@ function ffPanelHtml(k) {
 function ffHtml(k, list, n) {
   S.ffList = list; S.ffKey = k;
   const f = ffGet(k), open = S.ffOpen === k;
-  const sum = [f.show !== 'todas' ? FF[k].show.find(([id]) => id === f.show)[1] : '', f.ord !== 'rec' ? FF_ORD.find(([id]) => id === f.ord)[1] : '', f.from || f.to ? 'fechas' : ''].filter(Boolean).join(' · ');
+  const sum = [f.show !== 'todas' ? FF_SHOW.find(([id]) => id === f.show)[1] : '', f.ord !== 'rec' ? FF_ORD.find(([id]) => id === f.ord)[1] : '', f.from || f.to ? 'fechas' : ''].filter(Boolean).join(' · ');
   return `<div class="ff ${open ? 'open' : ''}"><button class="ff-bar" data-act="ff-toggle" aria-expanded="${open}" aria-haspopup="dialog">${I.filter}<span>Filtrar y ordenar</span>${ffActive(f) ? '<i class="ff-dot" aria-label="Filtros activos"></i>' : ''}<small>${sum ? `${esc(sum)} · ` : ''}${nf(n)}</small>${I.down}</button>${open ? ffPanelHtml(k) : ''}</div>`;
 }
 const ffRedraw = () => (S.ffKey === 'mis' ? renderMisRegistros() : renderHerbario(route().arg));
@@ -3356,18 +3291,14 @@ async function loadTaxa(ids) {
   return got;
 }
 // Especies descubiertas: una por taxón, con cuántas veces la registraste y cuándo.
-const recDay = (o) => String(o.when || o.date || '').slice(0, 10);
-const herbRanged = () => (S.hbSort === 'fecha' && (S.hbFrom || S.hbTo));
-// Registros con especie que entran en el herbario; con «Por fecha» se limitan al rango elegido.
-function herbRecords() {
-  const from = herbRanged() ? S.hbFrom : '', to = herbRanged() ? S.hbTo : '';
-  return S.collection.filter((o) => o.taxonId && (!from || recDay(o) >= from) && (!to || recDay(o) <= to));
-}
+// Registros con especie que entran en el herbario: todos, o los que pasan «Filtrar y ordenar» (en ese orden).
+const herbAll = () => S.collection.filter((o) => o.taxonId);
+const herbRecords = () => ffFilter('herb', herbAll()).rows;
 const recFam = (o) => taxa[o.taxonId]?.f || S.species.find((x) => x.inatId === o.taxonId)?.family || 'Sin clasificar';
 const recGen = (o) => taxa[o.taxonId]?.g || String(o.sci || '').split(' ')[0] || 'Sin clasificar';
-function herbSpecies() {
+function herbSpecies(list = herbRecords()) {
   const by = new Map();
-  for (const o of herbRecords()) {
+  for (const o of list) {
     const t = taxa[o.taxonId];
     const zone = S.species.find((x) => x.inatId === o.taxonId);
     const when = o.when || o.date || '';
@@ -3391,116 +3322,102 @@ function herbGroups(list, key) {
   for (const e of list) { const k = e[key] || 'Sin clasificar'; if (!m.has(k)) m.set(k, []); m.get(k).push(e); }
   return [...m.entries()].map(([name, items]) => ({ name, items, n: items.length, last: items.reduce((a, e) => (e.last > a ? e.last : a), ''), first: items.reduce((a, e) => (!a || (e.first && e.first < a) ? e.first : a), ''), common: items[0].fc }));
 }
-const HERB_SORTS = [['completos', 'Más completados'], ['recientes', 'Recientes'], ['fecha', 'Por fecha']];
-function herbSort(list, mode, cnt) {
-  return list.sort(mode === 'recientes' ? (a, b) => b.last.localeCompare(a.last) : mode === 'fecha' ? (a, b) => (a.first || '').localeCompare(b.first || '')
-    : (a, b) => cnt(b) - cnt(a) || a.name.localeCompare(b.name));
+// Orden de familias, géneros y especies según «Filtrar y ordenar».
+function herbSort(list, name) {
+  const { ord } = ffGet('herb'), az = (a, b) => name(a).localeCompare(name(b), 'es');
+  return list.sort(ord === 'az' ? az : ord === 'za' ? (a, b) => az(b, a) : ord === 'old' ? (a, b) => (a.first || '').localeCompare(b.first || '') || az(a, b) : (a, b) => b.last.localeCompare(a.last) || az(a, b));
 }
 const fmtDay = (d) => new Date(`${d}T12:00`).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' });
-const rangeText = () => (S.hbFrom && S.hbTo ? `del ${fmtDay(S.hbFrom)} al ${fmtDay(S.hbTo)}` : S.hbFrom ? `desde el ${fmtDay(S.hbFrom)}` : `hasta el ${fmtDay(S.hbTo)}`);
-// Orden, rango de fechas (con «Por fecha») y exportar lo que se está viendo.
-const herbChips = (cur) => `<div class="hb-sort">${HERB_SORTS.map(([id, l]) => `<button class="${cur === id ? 'on' : ''}" data-hbsort="${id}" aria-pressed="${cur === id}">${l}</button>`).join('')}</div>
-  ${cur === 'fecha' ? `<div class="hb-range"><label>Desde<input type="date" id="hb-from" value="${esc(S.hbFrom || '')}" max="${esc(S.hbTo || today())}"></label><label>Hasta<input type="date" id="hb-to" value="${esc(S.hbTo || '')}" min="${esc(S.hbFrom || '')}" max="${today()}"></label>${S.hbFrom || S.hbTo ? '<button data-act="hb-range-clear" aria-label="Quitar el rango de fechas">' + I.x + '</button>' : ''}</div>` : ''}
-  <div class="hb-tools"><span>${herbRanged() ? `Registros ${esc(rangeText())}` : 'Todos tus registros'}</span><button class="dl-mini" data-act="hb-export" aria-label="Exportar los registros de esta vista">${I.dl}<span>Exportar</span></button></div>`;
-// Registros de la vista actual (nivel, rango, búsqueda), en el orden elegido.
+const rangeText = ({ from, to }) => (from && to ? `del ${fmtDay(from)} al ${fmtDay(to)}` : from ? `desde el ${fmtDay(from)}` : to ? `hasta el ${fmtDay(to)}` : '');
+const herbIn = (fam, gen) => (o) => (!fam || recFam(o) === fam) && (!gen || recGen(o) === gen);
+// «Filtrar y ordenar» y exportar lo que se está viendo.
+function herbTools(fam, gen) {
+  const f = ffGet('herb'), r = rangeText(f);
+  return `${ffHtml('herb', herbAll().filter(herbIn(fam, gen)), herbRecords().filter(herbIn(fam, gen)).length)}
+  <div class="hb-tools"><span>${r ? `Registros ${esc(r)}` : ffActive(f) ? 'Registros filtrados' : 'Todos tus registros'}</span><button class="dl-mini" data-act="hb-export" aria-label="Exportar los registros de esta vista">${I.dl}<span>Exportar</span></button></div>`;
+}
+// Registros de la vista actual (nivel, filtros, búsqueda), en el orden elegido.
 function herbViewRecords() {
   const [fam, gen] = (route().arg || '').split('~');
   const q = fold(S.hbQ || '');
-  const list = herbRecords().filter((o) => (!fam || recFam(o) === fam) && (!gen || recGen(o) === gen)
-    && (!gen || !q || fold(`${o.common} ${o.sci}`).includes(q) || aliasHit({ inatId: o.taxonId, sci: o.sci }, S.hbQ)));
-  const cnt = new Map();
-  for (const o of list) cnt.set(o.taxonId, (cnt.get(o.taxonId) || 0) + 1);
-  const sort = S.hbSort || 'completos';
-  return list.sort(sort === 'fecha' ? (a, b) => (a.when || a.date || '').localeCompare(b.when || b.date || '')
-    : sort === 'recientes' ? (a, b) => (b.when || b.date || '').localeCompare(a.when || a.date || '')
-      : (a, b) => cnt.get(b.taxonId) - cnt.get(a.taxonId) || recFam(a).localeCompare(recFam(b)) || a.sci.localeCompare(b.sci));
+  return herbRecords().filter((o) => herbIn(fam, gen)(o) && (!gen || !q || fold(`${o.common} ${o.sci}`).includes(q) || aliasHit({ inatId: o.taxonId, sci: o.sci }, S.hbQ)));
 }
 function openHerbExport() {
   const list = herbViewRecords();
   const [fam, gen] = (route().arg || '').split('~');
   const where = gen ? `${fam} › ${gen}` : fam || 'Todo el herbario';
-  const sortL = HERB_SORTS.find(([id]) => id === (S.hbSort || 'completos'))[1];
+  const f = ffGet('herb');
   S.hbExp = { list, name: `herbario-${(gen || fam || 'completo').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${today()}`, title: `Mi Herbario · ${where}` };
   openModal(`<div class="top"><h2>Exportar registros</h2><button class="x" data-act="modal-close" aria-label="Cerrar">${I.x}</button></div>
-    <div class="hb-exp-sum"><span><b>Vista</b>${esc(where)}</span><span><b>Orden</b>${esc(sortL)}</span><span><b>Fechas</b>${herbRanged() ? esc(rangeText()) : 'Todas'}</span>${S.hbQ && gen ? `<span><b>Búsqueda</b>«${esc(S.hbQ)}»</span>` : ''}<span><b>Registros</b>${nf(list.length)}</span></div>
+    <div class="hb-exp-sum"><span><b>Vista</b>${esc(where)}</span><span><b>Mostrar</b>${FF_SHOW.find(([id]) => id === f.show)[1]}</span><span><b>Orden</b>${FF_ORD.find(([id]) => id === f.ord)[1]}</span><span><b>Fechas</b>${esc(rangeText(f)) || 'Todas'}</span>${S.hbQ && gen ? `<span><b>Búsqueda</b>«${esc(S.hbQ)}»</span>` : ''}<span><b>Registros</b>${nf(list.length)}</span></div>
     ${list.length ? `<div class="two"><button class="btn" data-hb-exp="csv">${I.dl}CSV (Excel)</button><button class="btn light" data-hb-exp="kml">${I.pin}KML (mapa)</button></div><button class="btn outline" data-hb-exp="a40">${I.book}Planilla A-40 (Excel)</button>` : '<p class="muted" style="margin:0">No hay registros con estos filtros.</p>'}`);
 }
 // Detalle de una especie del herbario: «Registros y capturas» de esa especie, con Filtrar y ordenar.
 function renderHerbSpecies(famName, genName, e) {
   const el = $('#s-herbario'), back = `#herbario/${encodeURIComponent(`${famName}~${genName}`)}`;
   if (!e) { el.innerHTML = `<div class="state">Ya no tienes registros de esta especie. <a href="${back}">Volver a ${esc(genName)}</a></div>`; return; }
-  const tm = (o) => o.when || o.date || '';
-  const recs = herbRecords().filter((o) => o.taxonId === e.id).sort((a, b) => tm(b).localeCompare(tm(a)));
-  // Al entrar a otra especie: filtros por defecto, sin selección.
-  if (S.hbTabFor !== e.id) { S.hbTabFor = e.id; (S.ff ||= {}).herb = ffDef(); S.misSel?.clear(); S.selMode = false; }
+  const recs = herbAll().filter((o) => o.taxonId === e.id), fr = rangeText(ffGet('herb'));
+  // Al entrar a otra especie: sin selección (los filtros se mantienen en todo Mi Herbario).
+  if (S.hbTabFor !== e.id) { S.hbTabFor = e.id; S.misSel?.clear(); S.selMode = false; }
   const { rows } = ffFilter('herb', recs);
   const sel = S.misSel || (S.misSel = new Set());
   for (const u of [...sel]) if (!rows.some((o) => o.uid === u)) sel.delete(u);
   const nReg = recs.filter((o) => o.kind === 'nuevo').length, nCap = recs.length - nReg;
-  const hbTop = S.hbKeepTop || 0;
   el.innerHTML = `<header class="hb-hero" style="background-image:url('${esc((e.photo || '').replace('square', 'medium') || e.user)}')"><a class="fab round back" href="${back}" aria-label="Volver a ${esc(genName)}">${I.back}</a><div><h1>${esc(e.common || e.sci)}</h1><span>${e.common ? `<i>${esc(e.sci)}</i> · ` : ''}${esc(famName)}</span></div></header>
     <div class="hb-body hb-recs">
-      <div class="hb-rec-top"><span>${herbRanged() ? `Registros ${esc(rangeText())}` : 'Todos tus registros de esta especie'}</span><a class="dl-mini" href="#ficha/${e.id}">${I.book}<span>Ver ficha</span></a></div>
+      <div class="hb-rec-top"><span>${fr ? `Registros ${esc(fr)}` : 'Todos tus registros de esta especie'}</span><a class="dl-mini" href="#ficha/${e.id}">${I.book}<span>Ver ficha</span></a></div>
       <div class="hb-rc-h"><b>Registros y capturas</b><span>${nf(nReg)} registro${nReg === 1 ? '' : 's'} · ${nf(nCap)} captura${nCap === 1 ? '' : 's'}</span></div>
       ${ffHtml('herb', recs, rows.length)}${recToolsHtml(rows, sel)}
       <div class="flow mr">${rows.length ? recItemsHtml(rows, sel) : `<div class="state">${recs.length ? 'No hay elementos con estos filtros.' : 'No tienes registros ni capturas de esta especie.'}</div>`}
       ${S.selMode ? recBar(sel.size, true) : ''}</div></div>`;
-  // Al seleccionar o cambiar la vista se mantiene la posición; al entrar a otra especie, arriba.
-  const key = `hb|${e.id}`;
-  el.scrollTop = el.dataset.vk === key ? hbTop : 0;
-  el.dataset.vk = key;
 }
+// Al filtrar, seleccionar o cambiar la vista se mantiene la posición; al entrar a otro nivel, arriba.
 function renderHerbario(arg) {
+  const el = $('#s-herbario'), key = `hb|${arg || ''}`, top = el.dataset.vk === key ? el.scrollTop : 0;
+  drawHerbario(arg);
+  if (S.ffOpen === 'herb') ffFit();
+  el.scrollTop = top; el.dataset.vk = key;
+}
+function drawHerbario(arg) {
   const el = $('#s-herbario');
-  const list = herbSpecies();
+  const all = herbSpecies(herbAll()), list = herbSpecies();
   // Completa familia y género de lo nuevo y vuelve a dibujar cuando llegan.
-  loadTaxa(list.map((e) => e.id)).then((got) => { if (got && route().name === 'herbario') renderHerbario(route().arg); });
-  const sort = S.hbSort || 'completos';
+  loadTaxa(all.map((e) => e.id)).then((got) => { if (got && route().name === 'herbario') renderHerbario(route().arg); });
   const [famName, genName] = arg ? arg.split('~') : [];
   const fams = herbGroups(list, 'f');
-  S.hbKeepTop = el.scrollTop;
-  el.scrollTop = 0;
+  const none = '<div class="state">No hay registros con estos filtros.</div>';
   if (!famName) {
-    herbSort(fams, sort === 'completos' ? 'completos' : sort, (g) => g.n);
+    herbSort(fams, (g) => g.name);
     el.innerHTML = `<header class="hb-top"><div class="hb-title">${I.book}<h1>Mi Herbario</h1></div><p>Explora las familias que has descubierto y revisa tus especies registradas.</p>
-      ${list.length ? `<div class="hb-stats"><span><b>${nf(fams.length)}</b> familia${fams.length === 1 ? '' : 's'}</span><span><b>${nf(herbGroups(list, 'g').length)}</b> géneros</span><span><b>${nf(list.length)}</b> especie${list.length === 1 ? '' : 's'}</span></div>` : ''}${S.collection.some((o) => o.taxonId) ? herbChips(sort) : ''}</header>
+      ${list.length ? `<div class="hb-stats"><span><b>${nf(fams.length)}</b> familia${fams.length === 1 ? '' : 's'}</span><span><b>${nf(herbGroups(list, 'g').length)}</b> géneros</span><span><b>${nf(list.length)}</b> especie${list.length === 1 ? '' : 's'}</span></div>` : ''}${all.length ? herbTools() : ''}</header>
       <div class="hb-fams">${fams.map((g) => `<a class="hb-fam" href="#herbario/${encodeURIComponent(g.name)}"><div class="t"><b>${esc(g.name)}</b><span>${nf(g.n)} especie${g.n === 1 ? '' : 's'} descubierta${g.n === 1 ? '' : 's'}</span>${g.common ? `<i>${esc(g.common)}</i>` : ''}</div><div class="ph" style="background-image:url('${esc(herbCover(g.items))}')"></div><span class="chev">${I.right}</span></a>`).join('')}
-      <div class="hb-tip">${I.leaf}<span>${list.length ? 'Registra nuevas especies para desbloquear más álbumes.' : herbRanged() ? 'No hay registros en este rango de fechas. Cambia o quita el rango.' : 'Tu herbario está vacío. Captura una planta en el mapa o identifica un nuevo registro para abrir tu primer álbum.'}</span></div></div>`;
-    bindHerbRange(arg);
+      <div class="hb-tip">${I.leaf}<span>${list.length ? 'Registra nuevas especies para desbloquear más álbumes.' : all.length ? 'No hay registros con estos filtros. Cámbialos en «Filtrar y ordenar».' : 'Tu herbario está vacío. Captura una planta en el mapa o identifica un nuevo registro para abrir tu primer álbum.'}</span></div></div>`;
     return;
   }
-  const famItems = list.filter((e) => (e.f || 'Sin clasificar') === famName);
-  if (!famItems.length) { el.innerHTML = `<div class="state">${herbRanged() ? `No hay registros de ${esc(famName)} ${esc(rangeText())}. <button class="chip-btn" data-act="hb-range-clear">Quitar el rango</button>` : 'Este álbum ya no tiene especies.'} <a href="#herbario">Volver a Mi Herbario</a></div>`; return; }
+  const inFam = (e) => (e.f || 'Sin clasificar') === famName, famAll = all.filter(inFam), famItems = list.filter(inFam);
+  if (!famAll.length) { el.innerHTML = `<div class="state">Este álbum ya no tiene especies. <a href="#herbario">Volver a Mi Herbario</a></div>`; return; }
   if (!genName) {
-    const gens = herbSort(herbGroups(famItems, 'g'), sort, (g) => g.items.reduce((a, e) => a + e.obs, 0) + g.n * 100);
-    el.innerHTML = `<header class="hb-hero" style="background-image:url('${esc(herbCover(famItems))}')"><a class="fab round back" href="#herbario" aria-label="Volver a Mi Herbario">${I.back}</a><div><h1>${esc(famName)}</h1><span>${famItems[0].fc ? `${esc(famItems[0].fc)} · ` : ''}Géneros descubiertos en esta familia.</span></div></header>
+    const gens = herbSort(herbGroups(famItems, 'g'), (g) => g.name);
+    el.innerHTML = `<header class="hb-hero" style="background-image:url('${esc(herbCover(famAll))}')"><a class="fab round back" href="#herbario" aria-label="Volver a Mi Herbario">${I.back}</a><div><h1>${esc(famName)}</h1><span>${famAll[0].fc ? `${esc(famAll[0].fc)} · ` : ''}Géneros descubiertos en esta familia.</span></div></header>
       <div class="hb-body"><div class="hb-card"><div class="hb-card-h"><span class="hb-pill">${I.flower}Géneros (${gens.length})</span><button class="hb-info" data-act="hb-info" aria-label="Qué es un género">i</button></div><p>Estos son los géneros que has registrado dentro de la familia ${esc(famName)}.</p></div>
-      ${herbChips(sort)}
-      <div class="hb-grid">${gens.map((g) => `<a class="hb-gen" href="#herbario/${encodeURIComponent(`${famName}~${g.name}`)}"><div class="ph" style="background-image:url('${esc(herbCover(g.items))}')"></div><div class="t"><span><b>${esc(g.name)}</b><small>${nf(g.n)} especie${g.n === 1 ? '' : 's'}</small></span>${I.right}</div></a>`).join('')}</div></div>`;
-    bindHerbRange(arg);
+      ${herbTools(famName)}
+      ${gens.length ? '' : none}<div class="hb-grid">${gens.map((g) => `<a class="hb-gen" href="#herbario/${encodeURIComponent(`${famName}~${g.name}`)}"><div class="ph" style="background-image:url('${esc(herbCover(g.items))}')"></div><div class="t"><span><b>${esc(g.name)}</b><small>${nf(g.n)} especie${g.n === 1 ? '' : 's'}</small></span>${I.right}</div></a>`).join('')}</div></div>`;
     return;
   }
-  let sp = famItems.filter((e) => (e.g || 'Sin clasificar') === genName);
+  const inGen = (e) => (e.g || 'Sin clasificar') === genName, spAll = famAll.filter(inGen), sp = famItems.filter(inGen);
   const spId = arg.split('~')[2];
-  if (spId) { renderHerbSpecies(famName, genName, sp.find((e) => String(e.id) === spId)); return; }
-  if (!sp.length) { el.innerHTML = `<div class="state">${herbRanged() ? `No hay registros de ${esc(genName)} ${esc(rangeText())}. <button class="chip-btn" data-act="hb-range-clear">Quitar el rango</button>` : 'Este álbum ya no tiene especies.'} <a href="#herbario/${encodeURIComponent(famName)}">Volver a ${esc(famName)}</a></div>`; return; }
+  if (spId) { renderHerbSpecies(famName, genName, spAll.find((e) => String(e.id) === spId)); return; }
+  if (!spAll.length) { el.innerHTML = `<div class="state">Este álbum ya no tiene especies. <a href="#herbario/${encodeURIComponent(famName)}">Volver a ${esc(famName)}</a></div>`; return; }
   const q = fold(S.hbQ || '');
   const shown = sp.filter((e) => !q || fold(`${e.common} ${e.sci}`).includes(q) || aliasHit({ inatId: e.id, sci: e.sci }, S.hbQ));
-  shown.sort(sort === 'recientes' ? (a, b) => b.last.localeCompare(a.last) : sort === 'fecha' ? (a, b) => (a.first || '').localeCompare(b.first || '') : (a, b) => b.obs - a.obs || a.sci.localeCompare(b.sci));
-  el.innerHTML = `<header class="hb-hero" style="background-image:url('${esc(herbCover(sp))}')"><a class="fab round back" href="#herbario/${encodeURIComponent(famName)}" aria-label="Volver a ${esc(famName)}">${I.back}</a><div><h1>${esc(genName)}</h1><span>${nf(sp.length)} especie${sp.length === 1 ? '' : 's'} registrada${sp.length === 1 ? '' : 's'} en este género.</span></div></header>
+  herbSort(shown, (e) => e.common || e.sci);
+  el.innerHTML = `<header class="hb-hero" style="background-image:url('${esc(herbCover(spAll))}')"><a class="fab round back" href="#herbario/${encodeURIComponent(famName)}" aria-label="Volver a ${esc(famName)}">${I.back}</a><div><h1>${esc(genName)}</h1><span>${nf(sp.length)} especie${sp.length === 1 ? '' : 's'} registrada${sp.length === 1 ? '' : 's'} en este género.</span></div></header>
     <div class="hb-body"><div class="hb-card"><div class="hb-card-h"><span class="hb-sp-ic">${I.leaf}</span><div style="flex:1;min-width:0"><b>Especies (${sp.length})</b><p>Listado de especies del género ${esc(genName)} que has registrado.</p></div><button class="hb-info" data-act="hb-search" aria-label="Buscar en este género">${I.search}</button></div>
       ${S.hbSearch ? `<div class="search">${I.search}<label for="hb-q" class="sr">Buscar especie en el género</label><input id="hb-q" type="search" placeholder="Nombre, científico o alias" value="${esc(S.hbQ || '')}" autocomplete="off"></div>` : ''}</div>
-    ${herbChips(sort)}
-    <div class="hb-list">${shown.map((e) => `<a class="hb-sp" href="#herbario/${encodeURIComponent(`${famName}~${genName}~${e.id}`)}" aria-label="Ver tus registros y capturas de ${esc(e.common || e.sci)}"><span class="ph" style="background-image:url('${esc(e.user || e.photo)}')"></span><span class="nm"><b>${esc(e.common || e.sci)}</b>${e.common ? `<i>${esc(e.sci)}</i>` : ''}</span><span class="meta">${e.nReg ? `<span>${I.book}${nf(e.nReg)} registro${e.nReg === 1 ? '' : 's'}</span>` : ''}${e.nCap ? `<span>${I.cam}${nf(e.nCap)} captura${e.nCap === 1 ? '' : 's'}</span>` : ''}</span>${I.right}</a>`).join('') || '<div class="state">Sin coincidencias.</div>'}</div></div>`;
-  bindHerbRange(arg);
+    ${herbTools(famName, genName)}
+    <div class="hb-list">${shown.map((e) => `<a class="hb-sp" href="#herbario/${encodeURIComponent(`${famName}~${genName}~${e.id}`)}" aria-label="Ver tus registros y capturas de ${esc(e.common || e.sci)}"><span class="ph" style="background-image:url('${esc(e.user || e.photo)}')"></span><span class="nm"><b>${esc(e.common || e.sci)}</b>${e.common ? `<i>${esc(e.sci)}</i>` : ''}</span><span class="meta">${e.nReg ? `<span>${I.book}${nf(e.nReg)} registro${e.nReg === 1 ? '' : 's'}</span>` : ''}${e.nCap ? `<span>${I.cam}${nf(e.nCap)} captura${e.nCap === 1 ? '' : 's'}</span>` : ''}</span>${I.right}</a>`).join('') || (sp.length ? '<div class="state">Sin coincidencias.</div>' : none)}</div></div>`;
   const inp = $('#hb-q');
   if (inp) { inp.addEventListener('input', () => { S.hbQ = inp.value; const pos = inp.selectionStart; renderHerbario(arg); const n = $('#hb-q'); n.focus(); n.setSelectionRange(pos, pos); }); }
-}
-
-function bindHerbRange(arg) {
-  const set = (k) => (e) => { S[k] = e.target.value || ''; if (S.hbFrom && S.hbTo && S.hbFrom > S.hbTo) [S.hbFrom, S.hbTo] = [S.hbTo, S.hbFrom]; renderHerbario(arg); };
-  $('#hb-from')?.addEventListener('change', set('hbFrom'));
-  $('#hb-to')?.addEventListener('change', set('hbTo'));
 }
 
 /* ---------- guía de uso ---------- */
@@ -4200,7 +4117,6 @@ document.addEventListener('click', async (e) => {
   if (d.alSug != null) { const inp = $('#al-in'); inp.value = d.alSug; inp.focus(); return; }
   if (d.alOpen) { closeModal(); location.hash = `#ficha/${d.alOpen}`; return; }
   if (d.hbExp) { const x = S.hbExp; if (x) exportRecords(d.hbExp, x.list, x.name, x.title); return; }
-  if (d.hbsort) { S.hbSort = d.hbsort; renderHerbario(route().arg); return; }
   if (d.coltab) { S.colTab = d.coltab; renderColeccion(); return; }
   if (d.del) { S.collection = S.collection.filter((c) => c.uid !== d.del); saveCollection(); renderPhotoPins(); renderColeccion(); return; }
   if (d.revalidate) {
@@ -4250,7 +4166,6 @@ document.addEventListener('click', async (e) => {
     case 'guide-prev': guideGo(guide.i - 1); break;
     case 'guide-close': guideClose(false); break;
     case 'guide-end': guideClose(true); break;
-    case 'hb-range-clear': S.hbFrom = ''; S.hbTo = ''; renderHerbario(route().arg); break;
     case 'hb-info': toast('Un género agrupa especies muy emparentadas. Se completa con tus capturas y registros identificados.'); break;
     case 'hb-search': S.hbSearch = !S.hbSearch; if (!S.hbSearch) S.hbQ = ''; renderHerbario(route().arg); $('#hb-q')?.focus(); break;
     case 'aliases': openAliasList(); break;
