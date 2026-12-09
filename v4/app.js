@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.48';
+const APP_VERSION = '1.0.49';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -520,11 +520,12 @@ function initMap() {
   userMarker = L.marker([S.pos.lat, S.pos.lng], { icon: avatarIcon(), zIndexOffset: 2000, draggable: settings.demo, autoPan: true }).addTo(map);
   // En modo prueba el avatar se arrastra para "caminar"; con GPS real lo mueve tu posición.
   let dragT = 0;
-  userMarker.on('drag', (e) => { const now = Date.now(); if (now - dragT > 120) { dragT = now; movePlayer(e.latlng.lat, e.latlng.lng, false); } });
+  userMarker.on('drag', (e) => { cancelAnimationFrame(glideRaf); drawSelLine(); const now = Date.now(); if (now - dragT > 120) { dragT = now; movePlayer(e.latlng.lat, e.latlng.lng, false); } });
   userMarker.on('dragend', () => { const ll = userMarker.getLatLng(); movePlayer(ll.lat, ll.lng, true); });
   map.on('movestart', () => $('#crosshair').classList.add('on'));
   map.on('moveend', () => setTimeout(() => $('#crosshair').classList.remove('on'), 900));
-  map.on('click', () => { selectPoint(null); hideMapSearch(); });
+  // Tocar el botón «Capturar» sobre la planta no cuenta como tocar el mapa vacío (no suelta la planta elegida).
+  map.on('click', (e) => { if (e.originalEvent?.target?.closest?.('.mcap')) return; selectPoint(null); hideMapSearch(); });
   map.on('contextmenu', (e) => moveAvatarTo(e.latlng.lat, e.latlng.lng));
   // La leyenda «Capturada» de los pines crece con el zoom (texto nítido, sin escalar imagen); muy lejos se oculta.
   const gotZoom = () => { const z = map.getZoom(), c = map.getContainer(); c.dataset.gz = z < 13 ? '0' : z < 15 ? '1' : z < 17 ? '2' : '3'; };
@@ -542,10 +543,24 @@ function refreshAvatar() {
   if (userMarker.dragging) settings.demo ? userMarker.dragging.enable() : userMarker.dragging.disable();
 }
 // Mueve al jugador. Si se aleja mucho del centro de la zona consultada, recarga las especies alrededor.
-function movePlayer(lat, lng, final) {
+// Con GPS el avatar se desliza de una lectura a la siguiente y la línea hacia la planta lo sigue cuadro a cuadro (sin saltos).
+let glideRaf = 0;
+function glideTo(lat, lng, ms = 900) {
+  cancelAnimationFrame(glideRaf);
+  const a = userMarker.getLatLng(), t0 = performance.now();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || dist({ lat: a.lat, lng: a.lng }, { lat, lng }) > 300) { userMarker.setLatLng([lat, lng]); drawSelLine(); return; }
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / ms), e = k * (2 - k);
+    userMarker.setLatLng([a.lat + (lat - a.lat) * e, a.lng + (lng - a.lng) * e]);
+    drawSelLine();
+    if (k < 1) glideRaf = requestAnimationFrame(step);
+  };
+  glideRaf = requestAnimationFrame(step);
+}
+// glide: lectura del GPS (el avatar se desliza); en el arrastre del modo prueba el avatar ya está en su lugar.
+function movePlayer(lat, lng, final, glide) {
   S.pos = { lat, lng };
-  if (userMarker && !final) userMarker.setLatLng([lat, lng]);
-  if (userMarker && final) userMarker.setLatLng([lat, lng]);
+  if (userMarker) { if (glide) glideTo(lat, lng); else { cancelAnimationFrame(glideRaf); userMarker.setLatLng([lat, lng]); } }
   radarCheck(false);
   if (S.selected) renderNear();
   if (!final) return;
@@ -872,8 +887,9 @@ function drawSelLine() {
   const p = S.selected;
   const here = (S.prox?.p === p && S.prox.state === 'aqui') || S.capRun?.p === p;
   if (!map || !p || here) { if (selLine) { selLine.remove(); selLine = null; } return; }
-  const ll = [[S.pos.lat, S.pos.lng], [p.lat, p.lng]];
-  const d = fmtDist(dist(S.pos, p));
+  const me = userMarker ? userMarker.getLatLng() : L.latLng(S.pos.lat, S.pos.lng);
+  const ll = [[me.lat, me.lng], [p.lat, p.lng]];
+  const d = fmtDist(dist({ lat: me.lat, lng: me.lng }, p));
   if (!selLine) {
     selLine = L.layerGroup([
       L.polyline(ll, { color: '#FFFFFF', weight: 8, opacity: 0.85, interactive: false }),
@@ -882,9 +898,9 @@ function drawSelLine() {
     selLine.getLayers()[1].bindTooltip(d, { permanent: true, direction: 'center', className: 'sel-dist' });
   } else {
     selLine.eachLayer((l) => l.setLatLngs(ll));
-    const t = selLine.getLayers()[1];
-    t.setTooltipContent(d);
-    t.closeTooltip(); t.openTooltip(L.latLng((ll[0][0] + ll[1][0]) / 2, (ll[0][1] + ll[1][1]) / 2));
+    const t = selLine.getLayers()[1], tt = t.getTooltip(), mid = L.latLng((ll[0][0] + ll[1][0]) / 2, (ll[0][1] + ll[1][1]) / 2);
+    if (tt.getContent() !== d) tt.setContent(d);
+    if (t.isTooltipOpen()) tt.setLatLng(mid); else t.openTooltip(mid);
   }
 }
 function renderNear() {
@@ -3460,7 +3476,7 @@ const GUIDE = [
   { r: 'mapa', sel: '.leaflet-marker-icon .pin', icon: 'flower', t: 'Plantas en el mapa', b: 'Cada pin con foto es una especie registrada cerca. El color del borde indica su rareza. Al tocarla verás su ficha y una línea roja desde tu avatar hasta ella.' },
   { r: 'mapa', sel: '.avatar-pin', icon: 'pin', t: 'Tu avatar', b: 'Muestra dónde estás. Con GPS real te sigue al caminar y el radar suena al acercarte a una planta. Mantén presionado un punto del mapa para llevar el avatar ahí.' },
   { r: 'mapa', sel: '.map-side', icon: 'filter', t: 'Herramientas del mapa', b: 'De arriba abajo: tu ubicación GPS, capa satelital o topográfica, guardar la zona para usarla sin conexión, centrar el avatar y DEMO, que simula plantas cerca para practicar.' },
-  { r: 'mapa', sel: '#map-fabs', icon: 'cam', t: 'Capturar o registrar', b: 'Capturar: acércate a una planta del mapa y fotografíala para validarla y ganar XP. Nuevo Registro: para una planta que no aparece en el mapa.' },
+  { r: 'mapa', sel: '#map-fabs', icon: 'cam', t: 'Capturar o registrar', b: 'Capturar: toca una planta del mapa y camina siguiendo la línea; al llegar aparece el botón Capturar sobre ella. Nuevo Registro: para una planta que no aparece en el mapa.' },
   { r: 'mapa', sel: '#sheet', icon: 'book', t: 'Resumen del entorno', b: 'Cuántas especies hay en tu radio y cuántas son nativas, endémicas o amenazadas. «Ir al detalle» abre el listado completo.' },
   { r: 'especies', sel: '.head', icon: 'filter', t: 'Flora del entorno', b: 'El listado de especies de tu zona con buscador, filtros (nativas, endémicas, amenazadas), orden por nombre o cercanía y «Descargar lista» en Excel, CSV, PDF, KML o KMZ.' },
   { r: 'nuevo', sel: '.flow .two', icon: 'cam', t: 'Nuevo registro', b: 'Toma una foto o elígela de la galería. La ubicación se pone sola (GPS o la que trae la foto) y la ajustas en el mapa. Luego identifícala en el catálogo o deja «Identificar después».', tip: 'También puedes guardar la foto en la galería de tu teléfono.' },
@@ -4171,14 +4187,6 @@ document.addEventListener('click', async (e) => {
     case 'sheet-min': setSheet('min'); break;
     case 'near-close': selectPoint(null); break;
     case 'reload': cache.clear(); loadArea(); break;
-    case 'capture-nearest': {
-      // Lleva al mapa y muestra la planta más cercana a tu avatar; la captura se confirma desde su ficha.
-      if (route().name !== 'mapa') location.hash = '#mapa';
-      const n = nearestPoint();
-      if (!n) { toast(S.loading ? 'Buscando plantas… espera un segundo.' : 'No hay plantas registradas en este radio.'); break; }
-      setTimeout(() => { selectPoint(n.p); if (map) map.panTo([n.p.lat, n.p.lng]); }, 120);
-      break;
-    }
     case 'profile': openProfile(); break;
     case 'more': openMore(); break;
     case 'tabs-hide': setTabsHidden(true); break;
@@ -4338,7 +4346,7 @@ function onGps(w) {
   if (S.gps.state === 'perdido' && st === 'ok') toast('Señal GPS recuperada');
   S.gps.state = st;
   S.gps.n = (S.gps.n || 0) + 1;
-  movePlayer(f.lat, f.lng, true);
+  movePlayer(f.lat, f.lng, true, true);
   tuneWatch();
 }
 function onGpsErr(e) {
