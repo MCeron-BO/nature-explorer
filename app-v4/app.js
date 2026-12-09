@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.49';
+const APP_VERSION = '1.0.50';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -666,7 +666,7 @@ function renderProx(el, fresh) {
   if (ph.dataset.bg !== bg) { ph.dataset.bg = bg; ph.style.backgroundImage = bg; ph.textContent = sp.photo ? '' : '🌿'; }
   const run = S.capRun?.p === x.p ? S.capRun : null;
   const [t1, t2] = err ? ['No se pudo guardar', 'Libera espacio y reintenta'] : run ? [run.done ? '¡Captura completa!' : 'Capturando…', name]
-    : warn || [PROX[x.state].label, x.state === 'aqui' ? `${name} · puedes capturarla` : `${name} · ${fmtDist(x.d)}`];
+    : warn || [PROX[x.state].label, x.state === 'aqui' && x.p === S.selected ? `${name} · puedes capturarla` : x.p === S.selected ? `${name} · ${fmtDist(x.d)}` : `${name} · ${fmtDist(x.d)} · tócala para elegirla`];
   el.querySelector('.prox-txt b').textContent = t1;
   el.querySelector('.prox-txt span').textContent = t2;
   el.querySelector('.prox-ring').setAttribute('aria-label', `${t1}. ${name} a ${fmtDist(x.d)}. Toca para verla en el mapa.`);
@@ -678,10 +678,11 @@ function renderProx(el, fresh) {
   if (!S.capBusy) { b.disabled = false; b.textContent = err ? 'Reintentar' : retry ? 'Reintentar GPS' : 'Capturar'; }
   if (fresh && !b.hidden) { el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint'); clearTimeout(renderProx.t); renderProx.t = setTimeout(() => el.classList.remove('hint'), 2600); }
 }
-// Botón «Capturar» sobre la planta en el mapa: aparece al quedar al alcance (con ondas de luz) y muestra el avance de la captura.
+// Botón «Capturar» sobre la planta en el mapa: no aparece por defecto; solo para la planta que elegiste y cuando llegas a ella
+// (con ondas de luz). Muestra el avance de la captura.
 function drawCapMarker(fresh) {
   const x = S.prox, run = S.capRun;
-  const p = run?.p || (x?.state === 'aqui' && !isCaptured(x.p.sp) ? x.p : null);
+  const p = run?.p || (x?.state === 'aqui' && x.p === S.selected && !isCaptured(x.p.sp) ? x.p : null);
   document.querySelectorAll('.pin.under').forEach((e) => { if (!p || e !== markerFor(p)?.getElement()?.querySelector('.pin')) e.classList.remove('under'); });
   if (!map || !p) { if (capMk) { capMk.remove(); capMk = null; } return; }
   if (!capMk || capMk.p !== p) {
