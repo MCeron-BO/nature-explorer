@@ -8,7 +8,7 @@ const RADII = [1, 5, 10, 25, 50];
 // v4: el radio se ajusta de 1 en 1 km con los botones − y + de la cabecera.
 const KM_MIN = 1, KM_MAX = 50;
 // Versión visible en la pantalla de inicio; se actualiza en cada publicación.
-const APP_VERSION = '1.0.47';
+const APP_VERSION = '1.0.48';
 const DEMO = { lat: -33.4246, lng: -70.6337, label: 'Cerro San Cristóbal, Santiago' };
 const MONTHS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -475,7 +475,7 @@ async function loadArea() {
 const findSp = (id) => S.species.find((s) => s.id === id) || S.ficha?.sp || S.collection.find((c) => c.id === id);
 
 /* ---------- mapa ---------- */
-let map, circle, userMarker, pointsLayer, selRing, selLine, baseLayers;
+let map, circle, userMarker, pointsLayer, selRing, selLine, capMk, baseLayers;
 function toggleLayer() {
   if (!map) return;
   const next = settings.layer === 'topo' ? 'sat' : 'topo';
@@ -592,7 +592,7 @@ const PROX = {
   lejos: { label: 'Lejos' },
   cerca: { label: 'Acercándote', sfx: 'tibio', vib: [40] },
   muy: { label: 'Muy cerca', sfx: 'caliente', vib: [60, 40, 60] },
-  aqui: { label: '¡Al alcance!', sfx: 'aqui', vib: [80, 50, 80, 50, 160] }
+  aqui: { label: 'Aquí', sfx: 'aqui', vib: [80, 50, 80, 50, 160] }
 };
 const PROX_ORDER = ['lejos', 'cerca', 'muy', 'aqui'];
 // Para capturar con GPS real, el error de la lectura no puede superar el radio de captura (ni 30 m si el radio es menor).
@@ -607,7 +607,7 @@ function radarCheck(silent) {
   const el = $('#radar');
   const selOk = S.selected?.sp && !isCaptured(S.selected.sp);
   const n = S.loading ? null : selOk ? { p: S.selected, d: dist(S.pos, S.selected) } : nearestPoint();
-  if (!n) { el.hidden = true; S.prox = null; S.band = null; placeFloating(); return; }
+  if (!n) { el.hidden = true; S.prox = null; S.band = null; drawCapMarker(); placeFloating(); return; }
   const { C, A, V } = proxT();
   const prev = S.prox?.p === n.p ? S.prox : null;
   if (S.capErr && S.capErr !== n.p) S.capErr = null;
@@ -627,6 +627,8 @@ function radarCheck(silent) {
   renderProx(el, fresh);
   document.querySelectorAll('.pm.hot').forEach((x) => x.classList.remove('hot'));
   if (rank >= 2) markerFor(n.p)?.getElement()?.querySelector('.pm')?.classList.add('hot');
+  drawSelLine();
+  drawCapMarker(fresh);
   placeFloating();
 }
 function renderProx(el, fresh) {
@@ -647,44 +649,98 @@ function renderProx(el, fresh) {
   const ph = el.querySelector('.prox-ph');
   const bg = sp.photo ? `url("${sp.photo}")` : '';
   if (ph.dataset.bg !== bg) { ph.dataset.bg = bg; ph.style.backgroundImage = bg; ph.textContent = sp.photo ? '' : '🌿'; }
-  const [t1, t2] = err ? ['No se pudo guardar', 'Libera espacio y reintenta'] : warn || [PROX[x.state].label, `${name} · ${fmtDist(x.d)}`];
+  const run = S.capRun?.p === x.p ? S.capRun : null;
+  const [t1, t2] = err ? ['No se pudo guardar', 'Libera espacio y reintenta'] : run ? [run.done ? '¡Captura completa!' : 'Capturando…', name]
+    : warn || [PROX[x.state].label, x.state === 'aqui' ? `${name} · puedes capturarla` : `${name} · ${fmtDist(x.d)}`];
   el.querySelector('.prox-txt b').textContent = t1;
   el.querySelector('.prox-txt span').textContent = t2;
   el.querySelector('.prox-ring').setAttribute('aria-label', `${t1}. ${name} a ${fmtDist(x.d)}. Toca para verla en el mapa.`);
   const b = el.querySelector('.prox-cap');
-  // Si la ficha de la planta está abierta, su propio botón «Capturar» ya está a la vista.
-  const cardSame = S.selected === x.p && $('#near-card').classList.contains('on');
+  // Al alcance se captura con el botón «Capturar» que aparece sobre la planta en el mapa; aquí solo queda reintentar.
   const retry = !settings.demo && (g === 'perdido' || g === 'denegado');
-  b.hidden = !(err || retry || (x.state === 'aqui' && !cardSame));
+  b.hidden = !(err || retry);
   b.dataset.act = retry && !err ? 'use-gps' : 'prox-capture';
   if (!S.capBusy) { b.disabled = false; b.textContent = err ? 'Reintentar' : retry ? 'Reintentar GPS' : 'Capturar'; }
   if (fresh && !b.hidden) { el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint'); clearTimeout(renderProx.t); renderProx.t = setTimeout(() => el.classList.remove('hint'), 2600); }
 }
-// Captura desde el aro: valida la distancia, cierra el aro con un destello, guarda la captura y muestra la ficha de descubrimiento.
-async function mapCapture() {
-  const x = S.prox;
-  if (!x || S.capBusy) return;
-  const p = x.p, sp = p.sp;
+// Botón «Capturar» sobre la planta en el mapa: aparece al quedar al alcance (con ondas de luz) y muestra el avance de la captura.
+function drawCapMarker(fresh) {
+  const x = S.prox, run = S.capRun;
+  const p = run?.p || (x?.state === 'aqui' && !isCaptured(x.p.sp) ? x.p : null);
+  document.querySelectorAll('.pin.under').forEach((e) => { if (!p || e !== markerFor(p)?.getElement()?.querySelector('.pin')) e.classList.remove('under'); });
+  if (!map || !p) { if (capMk) { capMk.remove(); capMk = null; } return; }
+  if (!capMk || capMk.p !== p) {
+    capMk?.remove();
+    const name = p.sp.common || p.sp.sci;
+    capMk = L.marker([p.lat, p.lng], {
+      icon: L.divIcon({ className: 'mcap-ic', html: `<div class="mcap"><i class="mcap-wave"></i><i class="mcap-wave"></i><button class="mcap-btn" data-act="prox-capture" aria-label="Capturar ${esc(name)}">${I.cam}<b>Capturar</b></button><div class="mcap-bar" hidden><div class="mcap-trk"><i></i></div><span role="status"></span></div></div>`, iconSize: [96, 96], iconAnchor: [48, 48] }),
+      zIndexOffset: 5000, keyboard: false, bubblingMouseEvents: false
+    }).addTo(map);
+    capMk.p = p;
+    // La planta queda a la vista, libre de la cabecera, la tarjeta y el panel inferior.
+    if (fresh) {
+      const card = $('#near-card');
+      const bottom = $('#sheet').offsetHeight + (card.classList.contains('on') ? card.offsetHeight + 10 : 0) + 90;
+      map.panInside([p.lat, p.lng], { paddingTopLeft: [60, ($('.map-head')?.offsetHeight || 60) + 70], paddingBottomRight: [70, bottom] });
+    }
+  }
+  markerFor(p)?.getElement()?.querySelector('.pin')?.classList.add('under');
+  capPaint();
+}
+function capPaint() {
+  const run = S.capRun, el = capMk?.getElement()?.querySelector('.mcap');
+  if (!el) return;
+  const bar = el.querySelector('.mcap-bar');
+  el.classList.toggle('run', !!run && !run.done);
+  el.classList.toggle('done', !!run?.done);
+  el.querySelector('.mcap-btn').disabled = !!run;
+  bar.hidden = !run;
+  if (!run) return;
+  bar.querySelector('.mcap-trk i').style.width = `${run.pct}%`;
+  bar.querySelector('span').textContent = run.done ? '✓ Captura completa' : `Capturando… ${run.pct} %`;
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// La barra del botón se llena de 0 a 100 % en «ms» milisegundos.
+function capProgress(ms) {
+  return new Promise((res) => {
+    const t0 = performance.now();
+    const step = (now) => {
+      if (!S.capRun) { res(); return; }
+      const k = ms ? Math.min(1, (now - t0) / ms) : 1;
+      S.capRun.pct = Math.round(k * 100);
+      capPaint();
+      if (k < 1) requestAnimationFrame(step); else res();
+    };
+    requestAnimationFrame(step);
+  });
+}
+// Captura en el mapa: comprueba la distancia, el botón «Capturar» se llena de 0 a 100 %, marca «Captura completa»,
+// guarda la captura y abre la animación de captura (la semilla, las tres sacudidas y «¡Capturada!»).
+async function mapCapture(target) {
+  const p = target || S.prox?.p;
+  if (!p || S.capBusy) return;
+  const sp = p.sp;
   if (isCaptured(sp)) { toast('Ya capturaste esta especie.'); radarCheck(true); return; }
   const d = dist(S.pos, p), C = settings.capture;
   if (d > C + Math.max(5, C * 0.2)) { toast(`Está a ${fmtDist(d)}. Acércate a ${C} m para capturarla.`); radarCheck(true); return; }
   if (!gpsOkFor()) { toast('El GPS aún no es preciso. Espera unos segundos a cielo abierto.'); radarCheck(true); return; }
-  S.capBusy = true; S.capErr = null;
-  const el = $('#radar'), b = el.querySelector('.prox-cap');
-  b.disabled = true; b.textContent = 'Capturando…';
-  el.classList.add('closing');
-  sfx('absorb'); vibrate(30);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  await new Promise((r) => setTimeout(r, reduce ? 0 : 360));
+  S.capBusy = true; S.capErr = null; S.capRun = { p, pct: 0 };
+  radarCheck(true);
+  sfx('absorb'); vibrate(30);
+  await capProgress(reduce ? 0 : 1800);
+  S.capRun.done = true;
+  capPaint(); radarCheck(true);
+  sfx('aqui'); vibrate([40, 40, 90]);
   const fl = $('#cap-flash');
   if (!reduce) { fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); }
+  await wait(reduce ? 0 : 800);
   const rr = rarity(sp);
   const isNew = !S.collection.some((o) => o.taxonId === sp.inatId);
   const entry = { uid: `c${Date.now()}`, id: sp.id, taxonId: sp.inatId, sci: sp.sci, common: sp.common, photo: sp.photo, status: 'pendiente', date: today(), lat: S.pos.lat, lng: S.pos.lng, kind: 'captura', rarity: rr.id, endemic: sp.endemic, threatened: sp.threatened };
   let ok = false;
   try { addToCollection(entry); ok = ls.get('nx4.collection', []).some((o) => o.uid === entry.uid); } catch (e) { console.error(e); }
-  S.capBusy = false;
-  el.classList.remove('closing');
+  S.capBusy = false; S.capRun = null;
   if (!ok) {
     // No quedó guardada: se deshace en memoria para que la especie siga disponible y se pueda reintentar.
     S.collection = S.collection.filter((o) => o.uid !== entry.uid);
@@ -694,43 +750,13 @@ async function mapCapture() {
     sfx('wobble');
     return;
   }
-  playCaptureSound();
-  setTimeout(() => addXP(10 + rr.xp + (isNew ? 25 : 0), 'captura'), 900);
-  checkBadges(sp);
+  // El XP y los logros llegan cuando termina la animación de captura.
+  setTimeout(() => { addXP(10 + rr.xp + (isNew ? 25 : 0), 'captura'); checkBadges(sp); }, reduce ? 600 : 4600);
   if (S.selected === p) selectPoint(null);
   radarCheck(true);
-  openDiscovery(sp, entry, p);
-}
-// Ficha de descubrimiento: sube desde abajo sobre el mapa, solo después de guardar la captura.
-function openDiscovery(sp, entry, p) {
-  const el = $('#disc');
-  S.disc = { sp, entry, p };
-  el.innerHTML = `<div class="disc-card" role="dialog" aria-modal="false" aria-labelledby="disc-name">
-    <button class="disc-x" data-act="disc-close" aria-label="Cerrar">${I.x}</button>
-    <div class="disc-ph" style="${sp.photoM || sp.photo ? `background-image:url('${esc(sp.photoM || sp.photo)}')` : ''}">${sp.photoM || sp.photo ? '' : '<span>🌿</span>'}<span class="disc-ok">${I.check}¡Especie capturada!</span></div>
-    <div class="disc-body">
-      <b class="disc-common" id="disc-name">${esc(sp.common || sp.sci)}</b>
-      <i class="disc-sci">${esc(sp.sci)}</i>
-      <span class="disc-fam">Familia <b id="disc-fam">${esc(sp.family || (sp.inatId ? 'buscando…' : '—'))}</b></span>
-      <div class="disc-acts"><button class="btn" data-act="disc-ficha">Ver ficha completa</button><button class="btn light" data-act="disc-validate">${I.cam}Validar con foto</button></div>
-    </div></div>`;
-  el.hidden = false;
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
-  if (!sp.family && sp.inatId) {
-    getJSON(`${INAT}/taxa/${sp.inatId}?locale=es`).then((r) => {
-      const fam = (r.results[0]?.ancestors || []).find((a) => a.rank === 'family')?.name;
-      if (fam) sp.family = fam;
-    }).catch(() => {}).finally(() => { const f = $('#disc-fam'); if (f && S.disc?.sp === sp) f.textContent = sp.family || (navigator.onLine ? '—' : 'sin conexión'); });
-  }
-}
-function closeDiscovery(now) {
-  const el = $('#disc');
-  if (el.hidden) return;
-  S.disc = null;
-  el.classList.remove('on');
-  clearTimeout(closeDiscovery.t);
-  if (now) { el.hidden = true; el.innerHTML = ''; return; }
-  closeDiscovery.t = setTimeout(() => { if (!S.disc) { el.hidden = true; el.innerHTML = ''; } }, 320);
+  const sim = !!S.sim && S.points.some((x) => x.sim && x.sp === sp);
+  S.capture = { sp, step: 'carta', d, uid: entry.uid, sim, saved: true, auto: true };
+  location.hash = '#captura';
 }
 function placeFloating() {
   const sh = $('#sheet').offsetHeight;
@@ -844,7 +870,8 @@ function renderRadii() {
 // Línea desde tu avatar hasta la planta elegida; sigue al avatar mientras caminas y cambia al elegir otra planta.
 function drawSelLine() {
   const p = S.selected;
-  if (!map || !p) { if (selLine) { selLine.remove(); selLine = null; } return; }
+  const here = (S.prox?.p === p && S.prox.state === 'aqui') || S.capRun?.p === p;
+  if (!map || !p || here) { if (selLine) { selLine.remove(); selLine = null; } return; }
   const ll = [[S.pos.lat, S.pos.lng], [p.lat, p.lng]];
   const d = fmtDist(dist(S.pos, p));
   if (!selLine) {
@@ -869,14 +896,14 @@ function renderNear() {
   // En la v2 siempre hay que acercarse: con GPS caminando, en modo prueba arrastrando el avatar.
   const can = S.prox?.p === p ? S.prox.state === 'aqui' : d <= settings.capture && gpsOkFor();
   const got = isCaptured(p.sp);
-  const hint = settings.demo ? `Arrastra tu avatar hasta ${settings.capture} m` : `Camina hasta ${settings.capture} m`;
+  const hint = `Acércate hasta ${settings.capture} m`;
   el.classList.add('on');
   el.innerHTML = `<div class="near">
     <button class="near-x" data-act="near-close" aria-label="Cerrar sin capturar">${I.x}</button>
     ${thumb(p.sp.photo)}
     <div class="info">${rarBadge(p.sp)}<b style="font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px">${esc(p.sp.common || p.sp.sci)}</b><span class="sci" style="font-size:14px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.sp.sci)}</span>
       <span style="font-size:12px;display:flex;gap:10px;align-items:center;margin-top:2px"><span style="font-weight:800;display:flex;gap:3px;align-items:center">${I.pin.replace('aria-hidden', 'style="width:13px;height:13px" aria-hidden')}${fmtDist(d)}</span><a href="#ficha/${esc(p.sp.id)}" style="font-weight:800">Ver ficha</a></span></div>
-    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding-top:20px">${got ? `<span class="cap-got">${I.check}Capturada</span>` : can ? `<button class="cap" data-capture="${esc(p.sp.id)}" data-d="${Math.round(d)}">Capturar</button>` : `<span style="font-size:11px;font-weight:700;max-width:92px;text-align:right" class="muted">${hint} para capturar</span>`}</div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding-top:20px">${got ? `<span class="cap-got">${I.check}En tu herbario</span>` : can ? '<span class="cap-here">Especie al alcance</span>' : `<span style="font-size:11px;font-weight:700;max-width:92px;text-align:right" class="muted">${hint}</span>`}</div>
   </div>`;
   requestAnimationFrame(placeFloating);
 }
@@ -1569,7 +1596,9 @@ function renderCaptura() {
         <b class="cap-msg">¡Capturada!</b>
         <span class="attr">${esc(sp.attr)}</span></div>
       <b class="cap-name">${esc(sp.common || sp.sci)}</b>
-      <button class="btn mint cap-throw" data-act="cap-throw" ${c.throwing ? 'disabled' : ''}>${c.throwing ? 'Capturando…' : 'Capturar'}</button></div>`;
+      <button class="btn mint cap-throw" data-act="cap-throw" ${c.throwing || c.auto ? 'disabled' : ''}>${c.throwing || c.auto ? 'Capturando…' : 'Capturar'}</button></div>`;
+    // Desde el mapa la captura ya quedó guardada al 100 %: la animación parte sola.
+    if (c.auto && !c.autoGo) { c.autoGo = true; setTimeout(capThrow, 450); }
   } else if (c.step === 'capturada') {
     if (!c.saved) {
       c.saved = true;
@@ -1577,8 +1606,8 @@ function renderCaptura() {
       addToCollection({ uid: c.uid, id: sp.id, taxonId: sp.inatId, sci: sp.sci, common: sp.common, photo: sp.photo, status: 'pendiente', date: today(), lat: S.pos.lat, lng: S.pos.lng, kind: 'captura', rarity: rr.id, endemic: sp.endemic, threatened: sp.threatened });
       setTimeout(() => addXP(10 + rr.xp + (isNew ? 25 : 0), 'captura'), 900);
       checkBadges(sp);
-      loadFact(c);
     }
+    if (!c.factReq) { c.factReq = true; loadFact(c); }
     el.innerHTML = `<div class="flow center" style="gap:16px">
       <div class="rings"><i></i><i></i><div class="card pop-in" style="width:170px;padding:8px;--rc:${rr.color}"><div class="ph" style="height:140px;background-image:url('${esc(sp.photoM)}')"></div><b style="display:block;padding:8px 4px 2px;color:var(--ink)">${esc(sp.common || sp.sci)}</b></div></div>
       <div class="pop-in" style="display:flex;flex-direction:column;gap:6px;align-items:center"><b style="font:600 34px var(--display);color:var(--g300)">Capturada</b>${rarBadge(sp)}<span class="sci" style="font-size:17px;color:var(--g100)">${esc(sp.sci)}</span></div>
@@ -4078,7 +4107,12 @@ document.addEventListener('click', async (e) => {
       toast(`Está a ${fmtDist(near.d)}. Acércate para capturarla.`);
       return;
     }
-    startCapture(d.capture, d.d != null ? Number(d.d) : near ? Math.round(near.d) : undefined);
+    if (near) {
+      if (route().name !== 'mapa') location.hash = '#mapa';
+      setTimeout(() => { selectPoint(near.p); mapCapture(near.p); }, 160);
+      return;
+    }
+    startCapture(d.capture, d.d != null ? Number(d.d) : undefined);
     return;
   }
   if (d.filter) { S.filter = d.filter; renderEspecies(); return; }
@@ -4238,11 +4272,8 @@ document.addEventListener('click', async (e) => {
     case 'sim': toggleSim(); break;
     case 'sim-photo': simCapturePhoto(); break;
     case 'cap-throw': capThrow(); break;
-    case 'prox-capture': mapCapture(); break;
+    case 'prox-capture': mapCapture(capMk?.p); break;
     case 'prox-go': { const p = S.prox?.p; if (p) { selectPoint(p); if (map) map.panTo([p.lat, p.lng]); } break; }
-    case 'disc-close': closeDiscovery(); break;
-    case 'disc-ficha': { const sp = S.disc?.sp; closeDiscovery(true); if (sp) location.hash = `#ficha/${encodeURIComponent(sp.id)}`; break; }
-    case 'disc-validate': { const x = S.disc; if (!x) break; closeDiscovery(true); S.capture = { sp: x.sp, step: 'camara', d: dist(S.pos, x.p), uid: x.entry.uid, sim: !!x.p.sim, saved: true }; location.hash = '#captura'; break; }
     case 'ad-close': closeAd(); break;
     case 'cap-retry': if (S.capture?.file) onCapturePhoto(S.capture.file); break;
     case 'use-demo': stopWatch(); settings.demo = true; refreshAvatar(); closeModal(); setPos(DEMO.lat, DEMO.lng, DEMO.label); break;
@@ -4374,7 +4405,6 @@ $('#btn-here').addEventListener('click', () => {
   else setPos(c.lat, c.lng, `${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`);
 });
 window.addEventListener('hashchange', show);
-window.addEventListener('hashchange', () => { if (route().name !== 'mapa') closeDiscovery(true); });
 
 renderHud();
 applyTabs();

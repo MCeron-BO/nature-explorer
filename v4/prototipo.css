@@ -1061,25 +1061,7 @@ body.is-offline .map-title span:not(.logo-leaf){color:#B23A2E;font-weight:800}
 #cap-flash{position:absolute;inset:0;z-index:690;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 70%,rgba(214,255,160,.85),rgba(110,224,143,.45) 40%,rgba(27,107,58,0) 75%)}
 #cap-flash.on{animation:capFlash .45s ease-out}
 @keyframes capFlash{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
-/* Ficha flotante de descubrimiento: sube desde abajo sobre el mapa. */
-#disc{position:absolute;left:12px;right:12px;bottom:12px;z-index:800;pointer-events:none}
-#disc[hidden]{display:none}
-.disc-card{position:relative;pointer-events:auto;background:#fff;border:2px solid var(--edge);border-radius:22px;overflow:hidden;box-shadow:0 14px 36px rgba(18,38,26,.35);transform:translateY(calc(100% + 24px));opacity:0;transition:transform .34s cubic-bezier(.2,.9,.3,1.1),opacity .25s;max-width:420px;margin:0 auto}
-#disc.on .disc-card{transform:none;opacity:1}
-.disc-x{position:absolute;top:8px;right:8px;z-index:2;width:34px;height:34px;border-radius:50%;border:none;background:rgba(255,255,255,.92);color:var(--edge);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer}
-.disc-x svg{width:18px;height:18px}
-.disc-ph{position:relative;height:150px;background:#E3F3E8 center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:44px}
-.disc-ok{position:absolute;left:10px;bottom:10px;display:flex;align-items:center;gap:5px;padding:5px 11px 5px 8px;border-radius:999px;background:var(--g900);color:#fff;font:800 13px var(--display);box-shadow:0 3px 10px rgba(0,0,0,.3)}
-.disc-ok svg{width:16px;height:16px;stroke:#B8F24A;stroke-width:3}
-.disc-body{display:flex;flex-direction:column;gap:3px;padding:12px 14px 14px}
-.disc-common{font:700 20px/1.2 var(--display);color:var(--edge)}
-.disc-sci{font-size:15px;font-style:italic;color:var(--ink2)}
-.disc-fam{font-size:13px;color:var(--ink2);margin-top:2px}
-.disc-fam b{color:var(--g900)}
-.disc-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-.disc-acts .btn{height:44px;font-size:14px;padding:0 8px}
-.disc-acts .btn svg{width:18px;height:18px}
-@media (prefers-reduced-motion:reduce){.prox.s-aqui .prox-ring svg,.prox.s-aqui .prox-cap,.prox.closing .prox-ring svg{animation:none}.disc-card{transition:none}}
+@media (prefers-reduced-motion:reduce){.prox.s-aqui .prox-ring svg,.prox.s-aqui .prox-cap,.prox.closing .prox-ring svg{animation:none}}
 
 /* Filtrar y ordenar: barra delgada y panel flotante anclado hacia abajo, superpuesto a los registros (no los empuja). */
 .ff{position:relative;z-index:30;margin-top:8px;flex-shrink:0}
@@ -1215,3 +1197,31 @@ body.is-offline .map-title span:not(.logo-leaf){color:#B23A2E;font-weight:800}
 .rf-ident-h small{font-size:12.5px;color:var(--ink2);line-height:1.35}
 .rf-ident .search{background:#fff}
 .rf-ident .rf-link{align-self:flex-start}
+
+/* Botón «Capturar» sobre la planta en el mapa (al quedar al alcance): ondas de luz, barra «Capturando… %» y «Captura completa». */
+.mcap-ic{background:none;border:none}
+.mcap{position:relative;width:96px;height:96px;display:flex;align-items:center;justify-content:center}
+.mcap-btn{position:relative;z-index:2;width:78px;height:78px;padding:0;border-radius:50%;border:3px solid #B8F24A;background:radial-gradient(circle at 50% 35%,#2F8A52,#1B6B3A 72%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:0 0 0 4px rgba(184,242,74,.3),0 0 24px rgba(184,242,74,.8),0 6px 14px rgba(0,0,0,.35);cursor:pointer;animation:mcapPop .45s cubic-bezier(.2,.9,.3,1.4),mcapBreath 1.4s ease-in-out .45s infinite}
+.mcap-btn svg{width:30px;height:30px;fill:none;stroke:#fff;stroke-width:2;stroke-linejoin:round}
+.mcap-btn b{font:800 10px var(--display);letter-spacing:.06em;text-transform:uppercase}
+.mcap-btn:disabled{cursor:default;opacity:1}
+.mcap-wave{position:absolute;inset:9px;border-radius:50%;border:3px solid rgba(184,242,74,.85);animation:mcapWave 1.8s ease-out infinite;pointer-events:none}
+.mcap-wave+.mcap-wave{animation-delay:.9s}
+.mcap.run .mcap-wave{animation-duration:.9s}
+.mcap.run .mcap-btn{animation:mcapBreath .5s ease-in-out infinite}
+.mcap.done .mcap-btn{animation:none;background:radial-gradient(circle at 50% 35%,#D9FF8A,#B8F24A 72%);color:var(--edge);box-shadow:0 0 0 6px rgba(184,242,74,.45),0 0 34px rgba(230,255,170,1)}
+.mcap.done .mcap-btn svg{stroke:var(--edge)}
+.mcap.done .mcap-wave{animation:none;opacity:0}
+.mcap.done::after{content:'';position:absolute;inset:6px;border-radius:50%;border:4px solid #B8F24A;animation:mcapBlast .8s ease-out forwards;pointer-events:none}
+.mcap-bar{position:absolute;top:calc(100% - 2px);left:50%;transform:translateX(-50%);width:136px;padding:6px 9px 5px;border-radius:10px;background:rgba(15,42,28,.9);color:#fff;font:700 11.5px var(--display);text-align:center;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.mcap-bar[hidden]{display:none}
+.mcap-trk{height:6px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden;margin-bottom:4px}
+.mcap-trk i{display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,#6EE08F,#B8F24A)}
+.mcap.done .mcap-bar span{color:#D9FF8A}
+.pin.under{visibility:hidden}
+.cap-here{font-size:12px;font-weight:800;color:var(--g900);max-width:92px;text-align:right}
+@keyframes mcapPop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes mcapBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes mcapWave{0%{transform:scale(.9);opacity:.9}100%{transform:scale(1.65);opacity:0}}
+@keyframes mcapBlast{0%{transform:scale(.9);opacity:1}100%{transform:scale(2.6);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mcap-btn,.mcap-wave,.mcap.done::after{animation:none!important}}
